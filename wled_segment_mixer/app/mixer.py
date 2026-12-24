@@ -713,7 +713,7 @@ class MixerEngine:
 
         applied = None
         if apply_now:
-            applied = await self.apply_saved_look(dst_device_id, dst_seg_id, copy["id"])
+            applied = await self.apply_saved_look(dst_device_id, dst_seg_id, copy["id"], auto_color_pool=True)
         return {"look": copy, "applied": applied}
 
     # ---------- Color Pool & Neighbor Avoidance ----------
@@ -907,7 +907,8 @@ class MixerEngine:
         rt["last_color_id"] = color_opt.get("id")
         rt["last_color_name"] = color_opt.get("name") or color_opt["pal_name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
-        self._log(f"{dev['name']} / {seg_name} color -> {rt['last_color_name']}")
+        bri_note = f" @ bri {patch['bri']}" if "bri" in patch else ""
+        self._log(f"{dev['name']} / {seg_name} color -> {rt['last_color_name']}{bri_note}")
         return {"success": bool(resp.get("success", True)), "color": rt["last_color_name"], "patch": patch}
 
     def delete_look(self, device_id: str, seg_id: int, look_id: str) -> None:
@@ -924,6 +925,7 @@ class MixerEngine:
         keep_brightness: bool | None = None,
         transition_ds: int | None = None,
         color_override: dict[str, Any] | None = None,
+        auto_color_pool: bool = False,
     ) -> dict[str, Any]:
         dev = self._get_device(device_id)
         snap = self.snapshots.get(device_id)
@@ -934,6 +936,9 @@ class MixerEngine:
         look = next((lk for lk in library if lk["id"] == look_id), None)
         if not look:
             raise KeyError(f"Look '{look_id}' not found")
+
+        if color_override is None and auto_color_pool:
+            color_override = self._choose_color_option(device_id, seg_id, raw_pool=look.get("color_pool") or None)
 
         seg_cfg = self.config["segments"].get(key, {})
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
@@ -971,7 +976,8 @@ class MixerEngine:
             rt["last_color_id"] = color_override.get("id")
             rt["last_color_name"] = color_override.get("name") or color_override["pal_name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
-        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']} (saved look)")
+        bri_note = f" @ bri {patch['bri']}" if "bri" in patch else ""
+        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']}{bri_note} (saved look)")
         return {"success": bool(resp.get("success", True)), "preset": rt["last_label"], "effect": look["fx_name"], "patch": patch}
 
     # ---------- Scheduling & Applying ----------
@@ -1037,6 +1043,7 @@ class MixerEngine:
         keep_brightness: bool | None = None,
         transition_ds: int | None = None,
         color_override: dict[str, Any] | None = None,
+        auto_color_pool: bool = False,
     ) -> dict[str, Any]:
         dev = self._get_device(device_id)
         snap = self.snapshots.get(device_id)
@@ -1062,6 +1069,10 @@ class MixerEngine:
         pseg = preset["segments"].get(src_sid)
         if not pseg:
             raise KeyError(f"Segment {src_sid} not found in preset '{preset['name']}'")
+
+        if color_override is None and auto_color_pool:
+            raw_pool = (seg_cfg.get("preset_color_rules") or {}).get(_sig_for_pseg(pseg), {}).get("color_pool") or None
+            color_override = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool)
 
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
         keep_rev = bool(seg_cfg.get("keep_reverse", False))
@@ -1098,7 +1109,8 @@ class MixerEngine:
             rt["last_color_id"] = color_override.get("id")
             rt["last_color_name"] = color_override.get("name") or color_override["pal_name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
-        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']} ({pseg['fx_name']})")
+        bri_note = f" @ bri {patch['bri']}" if "bri" in patch else ""
+        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']}{bri_note} ({pseg['fx_name']})")
         return {"success": bool(resp.get("success", True)), "preset": rt["last_label"], "effect": pseg["fx_name"], "patch": patch}
 
     async def step_segment(self, device_id: str, seg_id: int) -> dict[str, Any] | None:

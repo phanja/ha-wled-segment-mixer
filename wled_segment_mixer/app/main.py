@@ -266,6 +266,7 @@ async def apply_segment_preset(device_id: str, seg_id: int, req: ApplyPresetRequ
             source_segment_id=req.source_segment_id,
             keep_brightness=req.keep_brightness,
             transition_ds=req.transition_ds,
+            auto_color_pool=True,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -339,7 +340,7 @@ async def delete_look(device_id: str, seg_id: int, look_id: str):
 @app.post("/api/segments/{device_id}/{seg_id}/looks/{look_id}/apply")
 async def apply_look(device_id: str, seg_id: int, look_id: str):
     try:
-        result = await engine.apply_saved_look(device_id, seg_id, look_id)
+        result = await engine.apply_saved_look(device_id, seg_id, look_id, auto_color_pool=True)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
