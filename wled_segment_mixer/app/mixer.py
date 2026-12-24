@@ -1126,14 +1126,20 @@ class MixerEngine:
             choice = candidates[idx]
             rt["seq_index"] = (idx + 1) % len(candidates)
         else:
-            last_sig = rt.get("last_sig")
+            # True shuffle bag: play every included item once in random order before reshuffling
+            by_id = {c["id"]: c for c in candidates}
             last_id = rt.get("last_id")
-            pool = (
-                [c for c in candidates if c.get("sig") != last_sig and c["id"] != last_id]
-                if len(candidates) > 1
-                else candidates
-            )
-            choice = random.choice(pool or candidates)
+            bag = [cid for cid in (rt.get("shuffle_bag") or []) if cid in by_id]
+            if not bag:
+                bag = list(by_id.keys())
+                random.shuffle(bag)
+                # Avoid starting a new round with the exact item that ended the last round
+                if len(bag) > 1 and bag[0] == last_id:
+                    swap_idx = random.randint(1, len(bag) - 1)
+                    bag[0], bag[swap_idx] = bag[swap_idx], bag[0]
+            next_id = bag.pop(0)
+            rt["shuffle_bag"] = bag
+            choice = by_id[next_id]
 
         if choice["kind"] == "look":
             lk = choice["look"]
@@ -1371,9 +1377,7 @@ class MixerEngine:
                                     self._color_option_info(did, opt)
                                     for opt in (lk.get("color_pool") or [])
                                 ],
-                                "is_last": rt.get("last_id") == lk["id"] or (
-                                    rt.get("last_sig") is not None and rt.get("last_sig") == lk.get("sig")
-                                ),
+                                "is_last": rt.get("last_id") == lk["id"],
                             }
                         )
                     segs_out.append(
