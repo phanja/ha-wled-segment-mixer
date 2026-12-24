@@ -17,6 +17,8 @@ from app.wled import (
     fetch_device_snapshot,
     post_power,
     post_segment_patch,
+    post_segment_reverse,
+    resolve_swatch_colors,
 )
 
 DEFAULT_DEVICES: list[dict[str, Any]] = []
@@ -73,6 +75,7 @@ def _default_segment_cfg(enabled: bool = False) -> dict[str, Any]:
         "max_seconds": 45,
         "transition_ds": 7,
         "keep_brightness": True,
+        "keep_reverse": False,
         "dedupe": True,
         "use_saved_looks": False,
         # Empty list means "auto: all presets in active season where segment is on"
@@ -158,6 +161,7 @@ class MixerEngine:
             cfg.setdefault("dedupe", True)
             cfg.setdefault("use_saved_looks", False)
             cfg.setdefault("keep_brightness", True)
+            cfg.setdefault("keep_reverse", False)
             cfg.setdefault("presets", [])
             cfg.setdefault("source_segment_id", None)
         return cfg
@@ -235,6 +239,7 @@ class MixerEngine:
                         "dupe_count": 1,
                         "on": bool(pseg.get("on", True)),
                         "bri": int(pseg.get("bri", 255)),
+                        "rev": bool(pseg.get("rev", False)),
                         "fx": int(pseg.get("fx", 0)),
                         "fx_name": pseg.get("fx_name", ""),
                         "pal": int(pseg.get("pal", 0)),
@@ -242,6 +247,12 @@ class MixerEngine:
                         "sx": int(pseg.get("sx", 128)),
                         "ix": int(pseg.get("ix", 128)),
                         "col": pseg.get("col", [[0, 0, 0]]),
+                        "swatches": pseg.get("swatches") or resolve_swatch_colors(
+                            int(pseg.get("pal", 0)),
+                            str(pseg.get("fx_name", "")),
+                            pseg.get("col", []),
+                            snap.get("palx"),
+                        ),
                         "pinned": e["pinned"],
                         "in_pool": in_pool,
                         "is_last": rt.get("last_preset_id") == e["pid"],
@@ -266,6 +277,7 @@ class MixerEngine:
                     "seasons": [],
                     "on": bool(pseg.get("on", True)),
                     "bri": int(pseg.get("bri", 255)),
+                    "rev": bool(pseg.get("rev", False)),
                     "fx": int(pseg.get("fx", 0)),
                     "fx_name": pseg.get("fx_name", ""),
                     "pal": int(pseg.get("pal", 0)),
@@ -273,6 +285,12 @@ class MixerEngine:
                     "sx": int(pseg.get("sx", 128)),
                     "ix": int(pseg.get("ix", 128)),
                     "col": pseg.get("col", [[0, 0, 0]]),
+                    "swatches": pseg.get("swatches") or resolve_swatch_colors(
+                        int(pseg.get("pal", 0)),
+                        str(pseg.get("fx_name", "")),
+                        pseg.get("col", []),
+                        snap.get("palx"),
+                    ),
                     "pinned": False,
                     "in_season": False,
                 }
@@ -398,6 +416,7 @@ class MixerEngine:
             "max_seconds",
             "transition_ds",
             "keep_brightness",
+            "keep_reverse",
             "dedupe",
             "use_saved_looks",
             "presets",
@@ -470,6 +489,7 @@ class MixerEngine:
                 "enabled": True,
                 "on": bool(pseg.get("on", True)),
                 "bri": int(pseg.get("bri", 255)),
+                "rev": bool(pseg.get("rev", False)),
                 "fx": int(pseg.get("fx", 0)),
                 "fx_name": pseg.get("fx_name", ""),
                 "pal": int(pseg.get("pal", 0)),
@@ -477,6 +497,12 @@ class MixerEngine:
                 "sx": int(pseg.get("sx", 128)),
                 "ix": int(pseg.get("ix", 128)),
                 "col": pseg.get("col", [[0, 0, 0]]),
+                "swatches": pseg.get("swatches") or resolve_swatch_colors(
+                    int(pseg.get("pal", 0)),
+                    str(pseg.get("fx_name", "")),
+                    pseg.get("col", []),
+                    snap.get("palx"),
+                ),
                 "raw": dict(pseg.get("raw", {})),
                 "sources": [preset["name"]],
             }
@@ -532,8 +558,9 @@ class MixerEngine:
 
         seg_cfg = self.config["segments"].get(key, {})
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
+        keep_rev = bool(seg_cfg.get("keep_reverse", False))
         tr_ds = int(seg_cfg.get("transition_ds", 7) if transition_ds is None else transition_ds)
-        patch = build_segment_patch(seg_id, look, keep_brightness=keep_bri, turn_on=True)
+        patch = build_segment_patch(seg_id, look, keep_brightness=keep_bri, keep_reverse=keep_rev, turn_on=True)
 
         async with self._get_lock(device_id):
             resp = await post_segment_patch(
@@ -543,7 +570,7 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, look, keep_bri)
+        self._update_cached_live(snap, seg_id, look, keep_bri, keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = look["id"]
         rt["last_sig"] = look.get("sig")
@@ -556,7 +583,9 @@ class MixerEngine:
 
     # ---------- Scheduling & Applying ----------
 
-    def _update_cached_live(self, snap: dict[str, Any], seg_id: int, pseg: dict[str, Any], keep_bri: bool) -> None:
+    def _update_cached_live(
+        self, snap: dict[str, Any], seg_id: int, pseg: dict[str, Any], keep_bri: bool, keep_rev: bool = False
+    ) -> None:
         for live in snap["live_segments"]:
             if live["id"] == seg_id:
                 live["on"] = True
@@ -567,11 +596,35 @@ class MixerEngine:
                 live["sx"] = pseg["sx"]
                 live["ix"] = pseg["ix"]
                 live["col"] = pseg["col"]
+                live["swatches"] = pseg.get("swatches") or resolve_swatch_colors(
+                    int(pseg["pal"]),
+                    str(pseg.get("fx_name", "")),
+                    pseg.get("col", []),
+                    snap.get("palx"),
+                )
                 if not keep_bri and "bri" in pseg:
                     live["bri"] = pseg["bri"]
+                if not keep_rev and "rev" in pseg:
+                    live["rev"] = bool(pseg["rev"])
                 break
         snap["on"] = True
         snap["pl"] = -1
+
+    async def set_segment_reverse(self, device_id: str, seg_id: int, rev: bool) -> dict[str, Any]:
+        dev = self._get_device(device_id)
+        snap = self.snapshots.get(device_id)
+        if not dev or not snap:
+            raise KeyError(f"Device not synced: {device_id}")
+        async with self._get_lock(device_id):
+            resp = await post_segment_reverse(dev["ip"], seg_id, rev)
+        for live in snap["live_segments"]:
+            if live["id"] == seg_id:
+                live["rev"] = bool(rev)
+                break
+        snap["pl"] = -1
+        seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
+        self._log(f"{dev['name']} / {seg_name} -> reverse={'on' if rev else 'off'}")
+        return {"success": bool(resp.get("success", True)), "rev": bool(rev)}
 
     def _pick_delay(self, seg_cfg: dict[str, Any]) -> float:
         lo = float(seg_cfg.get("min_seconds", 15))
@@ -617,8 +670,9 @@ class MixerEngine:
             raise KeyError(f"Segment {src_sid} not found in preset '{preset['name']}'")
 
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
+        keep_rev = bool(seg_cfg.get("keep_reverse", False))
         tr_ds = int(seg_cfg.get("transition_ds", 7) if transition_ds is None else transition_ds)
-        patch = build_segment_patch(seg_id, pseg, keep_brightness=keep_bri, turn_on=True)
+        patch = build_segment_patch(seg_id, pseg, keep_brightness=keep_bri, keep_reverse=keep_rev, turn_on=True)
 
         async with self._get_lock(device_id):
             resp = await post_segment_patch(
@@ -628,7 +682,7 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, pseg, keep_bri)
+        self._update_cached_live(snap, seg_id, pseg, keep_bri, keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = preset["id"]
         rt["last_sig"] = _sig_for_pseg(pseg)
@@ -866,6 +920,7 @@ class MixerEngine:
                                 "enabled": bool(lk.get("enabled", True)),
                                 "on": bool(lk.get("on", True)),
                                 "bri": int(lk.get("bri", 255)),
+                                "rev": bool(lk.get("rev", lk.get("raw", {}).get("rev", False))),
                                 "fx": int(lk.get("fx", 0)),
                                 "fx_name": lk.get("fx_name", ""),
                                 "pal": int(lk.get("pal", 0)),
@@ -873,6 +928,12 @@ class MixerEngine:
                                 "sx": int(lk.get("sx", 128)),
                                 "ix": int(lk.get("ix", 128)),
                                 "col": lk.get("col", [[0, 0, 0]]),
+                                "swatches": resolve_swatch_colors(
+                                    int(lk.get("pal", 0)),
+                                    str(lk.get("fx_name", "")),
+                                    lk.get("col", []),
+                                    snap.get("palx"),
+                                ),
                                 "sources": lk.get("sources", []),
                                 "is_last": rt.get("last_id") == lk["id"] or (
                                     rt.get("last_sig") is not None and rt.get("last_sig") == lk.get("sig")

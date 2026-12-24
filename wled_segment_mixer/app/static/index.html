@@ -89,7 +89,9 @@
     .seg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .seg-title { cursor: pointer; display: grid; gap: 2px; min-width: 220px; flex: 1; }
     .seg-meta { color: var(--muted); font-size: 0.8rem; }
-    .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; margin-right: 4px; }
+    .swatches { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin-right: 5px; }
+    .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.28); flex-shrink: 0; }
+    .badge.rev { background: rgba(245, 158, 11, 0.18); color: var(--amber); padding: 1px 6px; font-size: 0.66rem; }
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.82rem; border-top: 1px solid rgba(44, 52, 64, 0.6); padding-top: 8px; }
     .controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
     .preset-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -197,9 +199,18 @@
       }[c]));
     }
 
-    function rgbDot(col) {
-      const c = (col && col[0]) ? col[0] : [0, 0, 0];
-      return `<span class="swatch" style="background: rgb(${c[0]}, ${c[1]}, ${c[2]})"></span>`;
+    function swatchDots(swatches, fallbackCol) {
+      let colors = Array.isArray(swatches) && swatches.length ? swatches : [];
+      if (!colors.length && Array.isArray(fallbackCol)) {
+        colors = fallbackCol.slice(0, 3).filter((c) => Array.isArray(c) && (c[0] > 0 || c[1] > 0 || c[2] > 0));
+      }
+      if (!colors.length) {
+        return `<span class="swatches"><span class="swatch" style="background: rgb(0, 0, 0)"></span></span>`;
+      }
+      const dots = colors.slice(0, 6).map((c) =>
+        `<span class="swatch" title="rgb(${c[0]}, ${c[1]}, ${c[2]})" style="background: rgb(${c[0]}, ${c[1]}, ${c[2]})"></span>`
+      ).join("");
+      return `<span class="swatches">${dots}</span>`;
     }
 
     function fmtTime(ts) {
@@ -241,11 +252,12 @@
           <div class="pcard-top">
             <span class="pcard-name" title="${esc(p.name)}">${esc(p.name)}</span>
             <div class="row" style="gap: 3px; flex-wrap: nowrap;">
+              ${p.rev ? `<span class="badge rev" title="Reversed direction">Rev</span>` : ""}
               ${dupeBadge}
               <span class="badge" style="padding: 1px 6px; font-size: 0.66rem;">${esc(p.season)}</span>
             </div>
           </div>
-          <div class="pcard-fx" title="${esc(p.fx_name)}">${rgbDot(p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
+          <div class="pcard-fx" title="${esc(p.fx_name)}">${swatchDots(p.swatches, p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
           <div class="pcard-sub" title="${esc(subTitle)}">${esc(fromText)}</div>
           <div class="pcard-actions">
             <label class="pcard-toggle">
@@ -269,9 +281,12 @@
         <div class="${cls}">
           <div class="pcard-top">
             <span class="pcard-name" title="${esc(lk.name)}">${esc(lk.name)}</span>
-            <span class="badge" style="padding: 1px 6px; font-size: 0.66rem;">${esc(lk.season)}</span>
+            <div class="row" style="gap: 3px; flex-wrap: nowrap;">
+              ${lk.rev ? `<span class="badge rev" title="Reversed direction">Rev</span>` : ""}
+              <span class="badge" style="padding: 1px 6px; font-size: 0.66rem;">${esc(lk.season)}</span>
+            </div>
           </div>
-          <div class="pcard-fx" title="${esc(lk.fx_name)}">${rgbDot(lk.col)}${esc(lk.fx_name)} · spd ${lk.sx}</div>
+          <div class="pcard-fx" title="${esc(lk.fx_name)}">${swatchDots(lk.swatches, lk.col)}${esc(lk.fx_name)} · spd ${lk.sx}</div>
           <div class="pcard-sub" title="${esc(from)}">int ${lk.ix} · ${esc(lk.pal_name)} · ${esc(from)}</div>
           <div class="pcard-actions">
             <label class="pcard-toggle">
@@ -358,6 +373,8 @@
                   <label><input type="checkbox" ${cfg.enabled ? "checked" : ""} data-action="cfg" data-field="enabled" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Cycle</label>
                   <label><input type="checkbox" ${cfg.locked ? "checked" : ""} data-action="cfg" data-field="locked" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Lock</label>
                   <label><input type="checkbox" ${cfg.keep_brightness ? "checked" : ""} data-action="cfg" data-field="keep_brightness" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep bri</label>
+                  <label><input type="checkbox" ${live.rev ? "checked" : ""} data-action="toggle-rev" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Rev</label>
+                  <label><input type="checkbox" ${cfg.keep_reverse ? "checked" : ""} data-action="cfg" data-field="keep_reverse" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep rev</label>
                   <label><input type="checkbox" ${cfg.dedupe !== false ? "checked" : ""} data-action="cfg" data-field="dedupe" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Dedupe</label>
                   <label>Mode
                     <select data-action="cfg" data-field="mode" data-dev="${esc(dev.id)}" data-seg="${live.id}">
@@ -398,7 +415,7 @@
                       ${statusPill}
                     </div>
                     <div class="seg-meta">
-                      ${rgbDot(live.col)}${esc(live.fx_name)} · bri ${live.bri} · spd ${live.sx} · int ${live.ix} · ${esc(live.pal_name)}
+                      ${swatchDots(live.swatches, live.col)}${esc(live.fx_name)}${live.rev ? ` <span class="badge rev">Rev</span>` : ""} · bri ${live.bri} · spd ${live.sx} · int ${live.ix} · ${esc(live.pal_name)}
                       · <span>${sourceTag}</span>
                       ${rt.last_preset_name ? ` · last: <strong>${esc(rt.last_preset_name)}</strong>` : ""}
                       ${dueIn !== null && state.running && cfg.enabled && !cfg.locked ? ` · next in ${dueIn}s` : ""}
@@ -649,6 +666,16 @@
             method: "PUT",
             body: JSON.stringify({ presets: arr }),
           });
+          render();
+          return;
+        }
+        if (el.dataset.action === "toggle-rev") {
+          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/reverse`, {
+            method: "POST",
+            body: JSON.stringify({ rev: el.checked }),
+          });
+          state = res.status;
+          setToast(`Segment #${segId} reverse: ${el.checked ? "on" : "off"}`);
           render();
           return;
         }

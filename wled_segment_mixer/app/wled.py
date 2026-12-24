@@ -1,7 +1,8 @@
-"""Async WLED JSON API client with safe single-segment patching."""
+"""Async WLED JSON API client with safe single-segment patching and palette swatch resolution."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -30,11 +31,149 @@ SAFE_SEGMENT_KEYS = (
     "cct",
 )
 
+# Representative spectrum stops for Random Cycle (pal 1) and rainbow/dynamic effects.
+DYNAMIC_SPECTRUM: list[list[int]] = [
+    [255, 59, 48],
+    [255, 160, 0],
+    [255, 224, 0],
+    [52, 210, 89],
+    [0, 168, 255],
+    [175, 82, 222],
+]
+
+_DYNAMIC_EFFECT_KEYWORDS = (
+    "rainbow",
+    "colorloop",
+    "random colors",
+    "colorful",
+    "pride",
+    "party",
+    "plasma",
+    "palette",
+    "colorwaves",
+    "bpm",
+    "twinklefox",
+    "twinklecat",
+    "aurora",
+    "pacifica",
+    "swirl",
+)
+
 _SEASON_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Xmas", re.compile(r"^(xmas|christmas|x-?mas)\b|^xmas\d+", re.IGNORECASE)),
     ("Halloween", re.compile(r"^(halloween|spooky)\b|^h\d+$", re.IGNORECASE)),
     ("Fall", re.compile(r"^(fall|thanksgiving|autumn)\b|^f\d+$", re.IGNORECASE)),
 ]
+
+
+def is_dynamic_color_effect(fx_name: str) -> bool:
+    name = (fx_name or "").lower()
+    return any(kw in name for kw in _DYNAMIC_EFFECT_KEYWORDS)
+
+
+def _is_non_black(rgb: Any) -> bool:
+    if not isinstance(rgb, (list, tuple)) or len(rgb) < 3:
+        return False
+    return int(rgb[0]) > 0 or int(rgb[1]) > 0 or int(rgb[2]) > 0
+
+
+def _rgb_list(rgb: Any) -> list[int]:
+    if not isinstance(rgb, (list, tuple)) or len(rgb) < 3:
+        return [0, 0, 0]
+    return [max(0, min(255, int(rgb[0]))), max(0, min(255, int(rgb[1]))), max(0, min(255, int(rgb[2])))]
+
+
+def _color_dist(a: list[int], b: list[int]) -> int:
+    return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2])
+
+
+def _sample_palx_stops(stops: list[Any], max_dots: int = 6) -> list[list[int]]:
+    """Extract distinct visible RGB stops from WLED /json/palx entries."""
+    rgbs: list[list[int]] = []
+    for entry in stops:
+        if isinstance(entry, (list, tuple)) and len(entry) >= 4:
+            rgb = _rgb_list(entry[1:4])
+            if _is_non_black(rgb):
+                rgbs.append(rgb)
+    if not rgbs:
+        return []
+
+    # Collapse near-identical consecutive/repeated stops while preserving distinct hues
+    distinct: list[list[int]] = []
+    for rgb in rgbs:
+        if all(_color_dist(rgb, existing) >= 45 for existing in distinct):
+            distinct.append(rgb)
+    if not distinct:
+        distinct = [rgbs[0]]
+    if len(distinct) <= max_dots:
+        return distinct
+
+    # Evenly sample across the palette stops
+    out: list[list[int]] = []
+    last_idx = len(distinct) - 1
+    for i in range(max_dots):
+        idx = round(i * last_idx / (max_dots - 1))
+        out.append(distinct[idx])
+    return out
+
+
+def resolve_swatch_colors(
+    pal_id: int,
+    fx_name: str,
+    col: list[Any] | None,
+    palx: dict[str, Any] | None = None,
+    max_palette_dots: int = 6,
+) -> list[list[int]]:
+    """Resolve accurate RGB swatch dots for a WLED segment or preset look.
+
+    Matches wlights logic:
+    - pal >= 6: use live /json/palx RGB stops (up to max_palette_dots distinct colors)
+    - pal == 1 (Random Cycle): rainbow spectrum stops
+    - pal in {2..5}: resolve c1/c2/c3 slots from segment col (up to 3 non-black colors)
+    - pal == 0 (Default): non-black segment col slots (up to 3), else spectrum for dynamic effects
+    """
+    raw_cols = [_rgb_list(c) for c in (col or [])[:3]]
+    non_black_cols = [c for c in raw_cols if _is_non_black(c)]
+
+    if pal_id >= 6 and palx:
+        entry = palx.get(str(pal_id))
+        if isinstance(entry, list):
+            if any(isinstance(x, str) and x == "r" for x in entry):
+                return list(DYNAMIC_SPECTRUM)
+            sampled = _sample_palx_stops(entry, max_dots=max_palette_dots)
+            if sampled:
+                return sampled
+
+    if pal_id == 1:
+        return list(DYNAMIC_SPECTRUM)
+
+    if pal_id in (2, 3, 4, 5):
+        if palx and isinstance(palx.get(str(pal_id)), list):
+            ordered: list[list[int]] = []
+            seen: set[str] = set()
+            for token in palx[str(pal_id)]:
+                if token in ("c1", "c2", "c3"):
+                    idx = int(token[1]) - 1
+                    if idx < len(raw_cols) and _is_non_black(raw_cols[idx]):
+                        sig = f"{raw_cols[idx]}"
+                        if sig not in seen:
+                            ordered.append(raw_cols[idx])
+                            seen.add(sig)
+            if ordered:
+                return ordered[:3]
+        if non_black_cols:
+            return non_black_cols[:3]
+        return list(DYNAMIC_SPECTRUM) if is_dynamic_color_effect(fx_name) else []
+
+    if pal_id == 0 and non_black_cols:
+        return non_black_cols[:3]
+
+    if is_dynamic_color_effect(fx_name):
+        return list(DYNAMIC_SPECTRUM)
+
+    if non_black_cols:
+        return non_black_cols[:3]
+    return []
 
 
 def effect_signature(raw: dict[str, Any]) -> str:
@@ -64,8 +203,34 @@ def _base_url(ip: str) -> str:
     return f"http://{clean}"
 
 
+async def _fetch_palx(client: httpx.AsyncClient, base: str) -> dict[str, Any]:
+    """Fetch all pages of WLED /json/palx so palette swatches match exact live colors."""
+    try:
+        r0 = await client.get(f"{base}/json/palx?page=0")
+        r0.raise_for_status()
+        d0 = r0.json()
+        palx: dict[str, Any] = dict(d0.get("p", {}))
+        max_page = min(20, int(d0.get("m", 0)))
+        if max_page >= 1:
+            pages = await asyncio.gather(
+                *[client.get(f"{base}/json/palx?page={pg}") for pg in range(1, max_page + 1)],
+                return_exceptions=True,
+            )
+            for resp in pages:
+                if isinstance(resp, Exception):
+                    continue
+                try:
+                    resp.raise_for_status()
+                    palx.update(resp.json().get("p", {}))
+                except Exception:
+                    continue
+        return palx
+    except Exception:
+        return {}
+
+
 async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]:
-    """Fetch info, live state, effects, palettes, and presets from a WLED controller."""
+    """Fetch info, live state, effects, palettes, palx colors, and presets from WLED."""
     base = _base_url(ip)
     async with httpx.AsyncClient(timeout=timeout) as client:
         info_r = await client.get(f"{base}/json/info")
@@ -78,6 +243,7 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
         pal_r.raise_for_status()
         presets_r = await client.get(f"{base}/presets.json")
         presets_r.raise_for_status()
+        palx = await _fetch_palx(client, base)
 
     info = info_r.json()
     state = state_r.json()
@@ -106,19 +272,24 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
             sid = str(seg["id"])
             fx_id = int(seg.get("fx", 0))
             pal_id = int(seg.get("pal", 0))
+            fx_name = effects[fx_id] if 0 <= fx_id < len(effects) else f"FX {fx_id}"
+            pal_name = palettes[pal_id] if 0 <= pal_id < len(palettes) else f"Pal {pal_id}"
+            col = seg.get("col", [[255, 255, 255], [0, 0, 0], [0, 0, 0]])
             raw_fields = {k: seg[k] for k in SAFE_SEGMENT_KEYS if k in seg}
             segs[sid] = {
                 "id": int(seg["id"]),
                 "name": str(seg.get("n") or f"Segment {sid}"),
                 "on": bool(seg.get("on", True)),
                 "bri": int(seg.get("bri", 255)),
+                "rev": bool(seg.get("rev", False)),
                 "fx": fx_id,
-                "fx_name": effects[fx_id] if 0 <= fx_id < len(effects) else f"FX {fx_id}",
+                "fx_name": fx_name,
                 "pal": pal_id,
-                "pal_name": palettes[pal_id] if 0 <= pal_id < len(palettes) else f"Pal {pal_id}",
+                "pal_name": pal_name,
                 "sx": int(seg.get("sx", 128)),
                 "ix": int(seg.get("ix", 128)),
-                "col": seg.get("col", [[255, 255, 255], [0, 0, 0], [0, 0, 0]]),
+                "col": col,
+                "swatches": resolve_swatch_colors(pal_id, fx_name, col, palx),
                 "raw": raw_fields,
                 "sig": effect_signature(raw_fields),
             }
@@ -135,6 +306,9 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
             continue
         fx_id = int(seg.get("fx", 0))
         pal_id = int(seg.get("pal", 0))
+        fx_name = effects[fx_id] if 0 <= fx_id < len(effects) else f"FX {fx_id}"
+        pal_name = palettes[pal_id] if 0 <= pal_id < len(palettes) else f"Pal {pal_id}"
+        col = seg.get("col", [[0, 0, 0], [0, 0, 0], [0, 0, 0]])
         live_segments.append(
             {
                 "id": int(seg["id"]),
@@ -144,13 +318,15 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
                 "len": int(seg.get("len", 0)),
                 "on": bool(seg.get("on", False)),
                 "bri": int(seg.get("bri", 255)),
+                "rev": bool(seg.get("rev", False)),
                 "fx": fx_id,
-                "fx_name": effects[fx_id] if 0 <= fx_id < len(effects) else f"FX {fx_id}",
+                "fx_name": fx_name,
                 "pal": pal_id,
-                "pal_name": palettes[pal_id] if 0 <= pal_id < len(palettes) else f"Pal {pal_id}",
+                "pal_name": pal_name,
                 "sx": int(seg.get("sx", 128)),
                 "ix": int(seg.get("ix", 128)),
-                "col": seg.get("col", [[0, 0, 0], [0, 0, 0], [0, 0, 0]]),
+                "col": col,
+                "swatches": resolve_swatch_colors(pal_id, fx_name, col, palx),
             }
         )
 
@@ -166,6 +342,7 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
         "presets": parsed_presets,
         "effects": effects,
         "palettes": palettes,
+        "palx": palx,
     }
 
 
@@ -173,12 +350,15 @@ def build_segment_patch(
     target_segment_id: int,
     preset_segment: dict[str, Any],
     keep_brightness: bool = True,
+    keep_reverse: bool = False,
     turn_on: bool = True,
 ) -> dict[str, Any]:
     """Build a minimal JSON segment patch targeting only target_segment_id."""
     raw = preset_segment.get("raw", {})
     patch: dict[str, Any] = {"id": int(target_segment_id)}
     for key in SAFE_SEGMENT_KEYS:
+        if key == "rev" and keep_reverse:
+            continue
         if key in raw:
             patch[key] = raw[key]
     if turn_on:
@@ -203,6 +383,21 @@ async def post_segment_patch(
     }
     if ensure_power_on:
         payload["on"] = True
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(f"{base}/json/state", json=payload)
+        r.raise_for_status()
+        return r.json()
+
+
+async def post_segment_reverse(
+    ip: str,
+    seg_id: int,
+    rev: bool,
+    timeout: float = 6.0,
+) -> dict[str, Any]:
+    """Toggle reverse direction on a single segment without affecting others."""
+    base = _base_url(ip)
+    payload = {"seg": [{"id": int(seg_id), "rev": bool(rev)}]}
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(f"{base}/json/state", json=payload)
         r.raise_for_status()

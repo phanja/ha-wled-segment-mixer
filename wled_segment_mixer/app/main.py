@@ -112,6 +112,7 @@ class SegmentUpdateRequest(BaseModel):
     max_seconds: int | None = None
     transition_ds: int | None = None
     keep_brightness: bool | None = None
+    keep_reverse: bool | None = None
     dedupe: bool | None = None
     use_saved_looks: bool | None = None
     presets: list[str] | None = None
@@ -132,6 +133,10 @@ class UpdateLookRequest(BaseModel):
 
 class SoloRequest(BaseModel):
     step_immediately: bool = True
+
+
+class ReverseRequest(BaseModel):
+    rev: bool
 
 
 class ApplyPresetRequest(BaseModel):
@@ -255,6 +260,17 @@ async def solo_segment(device_id: str, seg_id: int, req: SoloRequest | None = No
     body = req or SoloRequest()
     await engine.solo_segment(device_id, seg_id, step_immediately=body.step_immediately)
     return engine.get_status()
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/reverse")
+async def set_segment_reverse(device_id: str, seg_id: int, req: ReverseRequest):
+    try:
+        result = await engine.set_segment_reverse(device_id, seg_id, req.rev)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"result": result, "status": engine.get_status()}
 
 
 @app.post("/api/segments/{device_id}/{seg_id}/looks/capture")
