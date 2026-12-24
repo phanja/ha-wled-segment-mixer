@@ -804,7 +804,11 @@
 
             const statusPill = cfg.locked
               ? `<span class="badge warn">Locked</span>`
-              : (cfg.enabled ? `<span class="badge on">Cycle</span>` : `<span class="badge">Off</span>`);
+              : (cfg.enabled
+                  ? (entry.candidate_count === 0
+                      ? `<span class="badge off">0 in pool</span>`
+                      : `<span class="badge on">Cycle</span>`)
+                  : `<span class="badge">Off</span>`);
 
             let bodyHtml = "";
             if (isOpen) {

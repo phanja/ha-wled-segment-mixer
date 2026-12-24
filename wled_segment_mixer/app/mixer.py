@@ -459,7 +459,10 @@ class MixerEngine:
             cfg["mode"] = "shuffle"
         self.save_config()
         if self.config.get("running"):
-            self._schedule_segment(device_id, seg_id, delay_seconds=self._pick_delay(cfg))
+            if self.get_candidate_items(device_id, seg_id):
+                self._schedule_segment(device_id, seg_id, delay_seconds=self._pick_delay(cfg))
+            else:
+                self._get_rt(key)["next_change_at"] = None
             self._wake_event.set()
         return cfg
 
@@ -920,6 +923,7 @@ class MixerEngine:
         patch = self._apply_color_override_to_patch({"id": int(seg_id)}, color_opt)
         async with self._get_lock(device_id):
             resp = await post_segment_patch(dev["ip"], patch, transition_ds=tr_ds, ensure_power_on=False)
+            await asyncio.sleep(0.12)
         for live in snap["live_segments"]:
             if live["id"] == seg_id:
                 live["pal"] = int(color_opt["pal"])
@@ -993,6 +997,7 @@ class MixerEngine:
                 transition_ds=tr_ds,
                 ensure_power_on=not snap.get("on", True),
             )
+            await asyncio.sleep(0.12)
 
         self._update_cached_live(snap, seg_id, effective_look, keep_bri and ("bri" not in patch), keep_rev)
         rt = self._get_rt(key)
@@ -1127,6 +1132,7 @@ class MixerEngine:
                 transition_ds=tr_ds,
                 ensure_power_on=not snap.get("on", True),
             )
+            await asyncio.sleep(0.12)
 
         self._update_cached_live(snap, seg_id, effective_pseg, keep_bri and ("bri" not in patch), keep_rev)
         rt = self._get_rt(key)
@@ -1331,11 +1337,17 @@ class MixerEngine:
                     rt = self._get_rt(key)
                     due = rt.get("next_change_at")
                     if due is None:
+                        if not self.get_candidate_items(dev["id"], sid):
+                            continue
                         due = now + self._pick_delay(cfg)
                         rt["next_change_at"] = due
                     if due <= now:
                         try:
-                            await self.step_segment(dev["id"], sid)
+                            res = await self.step_segment(dev["id"], sid)
+                            if res is None:
+                                # No eligible items in pool: clear timer instead of spinning at 0s
+                                rt["next_change_at"] = None
+                                continue
                         except Exception as exc:
                             self._log(f"Timer step failed on {dev['name']} seg {sid}: {exc}", level="error")
                             rt["next_change_at"] = time.time() + max(10.0, float(cfg.get("min_seconds", 15)))
