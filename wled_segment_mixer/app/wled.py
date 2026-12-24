@@ -176,6 +176,69 @@ def resolve_swatch_colors(
     return []
 
 
+def _hue_family(rgb: list[int]) -> str:
+    """Map an RGB triple to a coarse color family name."""
+    r, g, b = rgb[0], rgb[1], rgb[2]
+    mx = max(r, g, b)
+    mn = min(r, g, b)
+    if mx < 20:
+        return "off"
+    if mx - mn < 32:
+        return "white"
+    d = float(mx - mn)
+    if mx == r:
+        hue = ((g - b) / d) % 6.0
+    elif mx == g:
+        hue = (b - r) / d + 2.0
+    else:
+        hue = (r - g) / d + 4.0
+    deg = hue * 60.0
+    if deg < 18 or deg >= 340:
+        return "red"
+    if deg < 42:
+        return "orange"
+    if deg < 72:
+        return "gold"
+    if deg < 165:
+        return "green"
+    if deg < 205:
+        return "cyan"
+    if deg < 260:
+        return "blue"
+    if deg < 305:
+        return "purple"
+    return "pink"
+
+
+def classify_color_family(
+    pal_id: int,
+    pal_name: str,
+    swatches: list[list[int]] | None,
+) -> dict[str, Any]:
+    """Return {'family': str, 'is_solid': bool} for neighbor color-conflict checks."""
+    name = (pal_name or "").lower()
+    if "c9" in name:
+        return {"family": "c9", "is_solid": False}
+    if "rainbow" in name or pal_id == 1:
+        return {"family": "rainbow", "is_solid": False}
+    colors = [c for c in (swatches or []) if _is_non_black(c)]
+    if not colors:
+        return {"family": "none", "is_solid": False}
+    fams = [_hue_family(c) for c in colors]
+    # Single color or all swatches share one dominant hue family -> treat as solid family
+    unique = set(fams)
+    if len(unique) == 1:
+        return {"family": fams[0], "is_solid": True}
+    # Check if majority of stops share one family (e.g. Forest = all green, Red Tide = all red)
+    counts: dict[str, int] = {}
+    for f in fams:
+        counts[f] = counts.get(f, 0) + 1
+    top_fam, top_n = max(counts.items(), key=lambda kv: kv[1])
+    if top_n / len(fams) >= 0.75:
+        return {"family": top_fam, "is_solid": True}
+    return {"family": f"multi:{'-'.join(sorted(unique)[:3])}", "is_solid": False}
+
+
 def effect_signature(raw: dict[str, Any]) -> str:
     """Compute a deterministic hash for a segment's effect/appearance settings."""
     canonical = {k: raw[k] for k in SAFE_SEGMENT_KEYS if k in raw}

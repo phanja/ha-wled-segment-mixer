@@ -115,6 +115,9 @@ class SegmentUpdateRequest(BaseModel):
     keep_reverse: bool | None = None
     dedupe: bool | None = None
     use_saved_looks: bool | None = None
+    avoid_neighbor_colors: bool | None = None
+    neighbors: list[str] | None = None
+    palette_pool: list[dict[str, Any]] | None = None
     presets: list[str] | None = None
     source_segment_id: int | None = None
 
@@ -129,6 +132,15 @@ class UpdateLookRequest(BaseModel):
     name: str | None = None
     enabled: bool | None = None
     season: str | None = None
+    pal: int | None = None
+    col: list[list[int]] | None = None
+    rev: bool | None = None
+    sx: int | None = None
+    ix: int | None = None
+
+
+class DuplicateLookRequest(BaseModel):
+    name: str | None = None
 
 
 class SoloRequest(BaseModel):
@@ -312,4 +324,27 @@ async def apply_look(device_id: str, seg_id: int, look_id: str):
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+    return {"result": result, "status": engine.get_status()}
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/looks/{look_id}/duplicate")
+async def duplicate_look(device_id: str, seg_id: int, look_id: str, req: DuplicateLookRequest | None = None):
+    body = req or DuplicateLookRequest()
+    try:
+        engine.duplicate_look(device_id, seg_id, look_id, new_name=body.name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return engine.get_status()
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/next-color")
+async def step_segment_color(device_id: str, seg_id: int):
+    try:
+        result = await engine.step_color_only(device_id, seg_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    if result is None:
+        raise HTTPException(status_code=400, detail="Add at least one palette/color to this segment's Color Pool first.")
     return {"result": result, "status": engine.get_status()}

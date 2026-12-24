@@ -13,6 +13,7 @@ from typing import Any
 
 from app.wled import (
     build_segment_patch,
+    classify_color_family,
     effect_signature,
     fetch_device_snapshot,
     post_power,
@@ -78,6 +79,11 @@ def _default_segment_cfg(enabled: bool = False) -> dict[str, Any]:
         "keep_reverse": False,
         "dedupe": True,
         "use_saved_looks": False,
+        "avoid_neighbor_colors": True,
+        # Optional list of neighbor keys ("device_id:seg_id"); empty = auto by physical LED order
+        "neighbors": [],
+        # Optional color/palette override pool: [{"id", "type": "palette"|"color", "name", "pal", "col"}]
+        "palette_pool": [],
         # Empty list means "auto: all presets in active season where segment is on"
         "presets": [],
         "source_segment_id": None,
@@ -162,6 +168,9 @@ class MixerEngine:
             cfg.setdefault("use_saved_looks", False)
             cfg.setdefault("keep_brightness", True)
             cfg.setdefault("keep_reverse", False)
+            cfg.setdefault("avoid_neighbor_colors", True)
+            cfg.setdefault("neighbors", [])
+            cfg.setdefault("palette_pool", [])
             cfg.setdefault("presets", [])
             cfg.setdefault("source_segment_id", None)
         return cfg
@@ -419,6 +428,9 @@ class MixerEngine:
             "keep_reverse",
             "dedupe",
             "use_saved_looks",
+            "avoid_neighbor_colors",
+            "neighbors",
+            "palette_pool",
             "presets",
             "source_segment_id",
         }
@@ -519,6 +531,7 @@ class MixerEngine:
 
     def update_look(self, device_id: str, seg_id: int, look_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         key = self._seg_key(device_id, seg_id)
+        snap = self.snapshots.get(device_id)
         library = self.config.get("looks", {}).get(key, [])
         for lk in library:
             if lk["id"] == look_id:
@@ -528,9 +541,217 @@ class MixerEngine:
                     lk["enabled"] = bool(updates["enabled"])
                 if "season" in updates and str(updates["season"]).strip():
                     lk["season"] = str(updates["season"]).strip()
+                raw = dict(lk.get("raw", {}))
+                if "pal" in updates and updates["pal"] is not None:
+                    pal_id = int(updates["pal"])
+                    lk["pal"] = pal_id
+                    raw["pal"] = pal_id
+                    if snap and 0 <= pal_id < len(snap.get("palettes", [])):
+                        lk["pal_name"] = snap["palettes"][pal_id]
+                if "col" in updates and isinstance(updates["col"], list):
+                    norm_col = [
+                        [max(0, min(255, int(c[0]))), max(0, min(255, int(c[1]))), max(0, min(255, int(c[2])))]
+                        for c in updates["col"][:3]
+                        if isinstance(c, (list, tuple)) and len(c) >= 3
+                    ]
+                    while len(norm_col) < 3:
+                        norm_col.append([0, 0, 0])
+                    lk["col"] = norm_col
+                    raw["col"] = norm_col
+                if "rev" in updates and updates["rev"] is not None:
+                    rev = bool(updates["rev"])
+                    lk["rev"] = rev
+                    raw["rev"] = rev
+                if "sx" in updates and updates["sx"] is not None:
+                    sx = max(0, min(255, int(updates["sx"])))
+                    lk["sx"] = sx
+                    raw["sx"] = sx
+                if "ix" in updates and updates["ix"] is not None:
+                    ix = max(0, min(255, int(updates["ix"])))
+                    lk["ix"] = ix
+                    raw["ix"] = ix
+                lk["raw"] = raw
+                lk["sig"] = effect_signature(raw)
+                lk["swatches"] = resolve_swatch_colors(
+                    int(lk.get("pal", 0)),
+                    str(lk.get("fx_name", "")),
+                    lk.get("col", []),
+                    snap.get("palx") if snap else None,
+                )
                 self.save_config()
                 return lk
         raise KeyError(f"Look '{look_id}' not found")
+
+    def duplicate_look(self, device_id: str, seg_id: int, look_id: str, new_name: str | None = None) -> dict[str, Any]:
+        key = self._seg_key(device_id, seg_id)
+        library = self.config.get("looks", {}).get(key, [])
+        src = next((lk for lk in library if lk["id"] == look_id), None)
+        if not src:
+            raise KeyError(f"Look '{look_id}' not found")
+        copy = json.loads(json.dumps(src))
+        copy["id"] = f"lk_{src.get('sig', 'dup')}_{int(time.time() * 1000) % 1000000}"
+        copy["name"] = (new_name or f"{src['name']} (copy)").strip()
+        copy["enabled"] = True
+        library.append(copy)
+        self.save_config()
+        return copy
+
+    # ---------- Color Pool & Neighbor Avoidance ----------
+
+    def _resolve_neighbor_keys(self, device_id: str, seg_id: int) -> list[str]:
+        """Return neighbor keys ('device_id:seg_id') — explicit list or auto by LED strip order."""
+        key = self._seg_key(device_id, seg_id)
+        seg_cfg = self.config["segments"].get(key, {})
+        explicit = seg_cfg.get("neighbors") or []
+        if explicit:
+            return [str(x) for x in explicit if str(x) != key]
+
+        snap = self.snapshots.get(device_id)
+        if not snap:
+            return []
+        # Consider active/lit segments (or cycling segments) sorted by physical start LED
+        active = []
+        for s in snap["live_segments"]:
+            s_cfg = self.config["segments"].get(self._seg_key(device_id, s["id"]), {})
+            if s["id"] == seg_id or s.get("on") or s_cfg.get("enabled"):
+                active.append(s)
+        active.sort(key=lambda s: (int(s.get("start", 0)), int(s.get("stop", 0)), int(s["id"])))
+        idx = next((i for i, s in enumerate(active) if s["id"] == seg_id), None)
+        if idx is None:
+            return []
+        neighbors: list[str] = []
+        if idx > 0:
+            neighbors.append(self._seg_key(device_id, active[idx - 1]["id"]))
+        if idx + 1 < len(active):
+            neighbors.append(self._seg_key(device_id, active[idx + 1]["id"]))
+        return neighbors
+
+    def _color_option_info(self, device_id: str, opt: dict[str, Any]) -> dict[str, Any]:
+        snap = self.snapshots.get(device_id)
+        pal_id = int(opt.get("pal", 0))
+        pal_name = (
+            snap["palettes"][pal_id]
+            if snap and 0 <= pal_id < len(snap.get("palettes", []))
+            else str(opt.get("name") or f"Pal {pal_id}")
+        )
+        col = opt.get("col") or [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+        swatches = resolve_swatch_colors(pal_id, "", col, snap.get("palx") if snap else None)
+        fam = classify_color_family(pal_id, pal_name if opt.get("type") == "palette" else str(opt.get("name", "")), swatches)
+        return {
+            **opt,
+            "pal": pal_id,
+            "pal_name": pal_name,
+            "col": col,
+            "swatches": swatches,
+            "family": fam["family"],
+            "is_solid": fam["is_solid"],
+        }
+
+    def _neighbor_color_infos(self, device_id: str, seg_id: int) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for nkey in self._resolve_neighbor_keys(device_id, seg_id):
+            if ":" not in nkey:
+                continue
+            ndid, nsid_s = nkey.split(":", 1)
+            if not nsid_s.isdigit():
+                continue
+            nsid = int(nsid_s)
+            nsnap = self.snapshots.get(ndid)
+            if not nsnap:
+                continue
+            nseg = next((s for s in nsnap["live_segments"] if s["id"] == nsid), None)
+            if not nseg:
+                continue
+            swatches = nseg.get("swatches") or resolve_swatch_colors(
+                int(nseg.get("pal", 0)),
+                str(nseg.get("fx_name", "")),
+                nseg.get("col", []),
+                nsnap.get("palx"),
+            )
+            fam = classify_color_family(int(nseg.get("pal", 0)), str(nseg.get("pal_name", "")), swatches)
+            out.append(
+                {
+                    "key": nkey,
+                    "name": nseg.get("name", f"Seg {nsid}"),
+                    "pal": int(nseg.get("pal", 0)),
+                    "family": fam["family"],
+                    "is_solid": fam["is_solid"],
+                    "col0": (nseg.get("col") or [[0, 0, 0]])[0],
+                }
+            )
+        return out
+
+    def _choose_color_option(self, device_id: str, seg_id: int) -> dict[str, Any] | None:
+        key = self._seg_key(device_id, seg_id)
+        seg_cfg = self.config["segments"].get(key, {})
+        raw_pool = seg_cfg.get("palette_pool") or []
+        if not raw_pool:
+            return None
+        pool = [self._color_option_info(device_id, opt) for opt in raw_pool]
+        rt = self._get_rt(key)
+        last_cid = rt.get("last_color_id")
+        avoid_neighbors = bool(seg_cfg.get("avoid_neighbor_colors", True))
+        neighbors = self._neighbor_color_infos(device_id, seg_id) if avoid_neighbors else []
+
+        def conflicts_neighbor(opt: dict[str, Any]) -> bool:
+            for nb in neighbors:
+                # Avoid identical palette ID for built-in palettes (>= 6)
+                if opt["pal"] >= 6 and nb["pal"] == opt["pal"]:
+                    return True
+                # Avoid same solid color family on neighboring segments (e.g. red next to red, green next to green)
+                if opt["is_solid"] and nb["is_solid"] and opt["family"] == nb["family"] and opt["family"] not in ("none", "off"):
+                    return True
+            return False
+
+        # Prefer: (1) no neighbor conflict AND not immediate repeat
+        safe = [o for o in pool if not conflicts_neighbor(o)]
+        no_repeat_safe = [o for o in safe if o.get("id") != last_cid] if len(safe) > 1 else safe
+        if no_repeat_safe:
+            return random.choice(no_repeat_safe)
+        if safe:
+            return random.choice(safe)
+        # Fallback: relax neighbor rule, keep no-repeat if possible
+        no_repeat = [o for o in pool if o.get("id") != last_cid] if len(pool) > 1 else pool
+        return random.choice(no_repeat or pool)
+
+    def _apply_color_override_to_patch(
+        self, patch: dict[str, Any], color_opt: dict[str, Any]
+    ) -> dict[str, Any]:
+        merged = dict(patch)
+        merged["pal"] = int(color_opt["pal"])
+        if color_opt.get("type") == "color" or int(color_opt["pal"]) in (0, 2, 3, 4, 5):
+            merged["col"] = color_opt["col"]
+        return merged
+
+    async def step_color_only(self, device_id: str, seg_id: int) -> dict[str, Any] | None:
+        dev = self._get_device(device_id)
+        snap = self.snapshots.get(device_id)
+        if not dev or not snap:
+            raise KeyError(f"Device not synced: {device_id}")
+        color_opt = self._choose_color_option(device_id, seg_id)
+        if not color_opt:
+            return None
+        key = self._seg_key(device_id, seg_id)
+        seg_cfg = self.config["segments"].get(key, {})
+        tr_ds = int(seg_cfg.get("transition_ds", 7))
+        patch = self._apply_color_override_to_patch({"id": int(seg_id)}, color_opt)
+        async with self._get_lock(device_id):
+            resp = await post_segment_patch(dev["ip"], patch, transition_ds=tr_ds, ensure_power_on=False)
+        for live in snap["live_segments"]:
+            if live["id"] == seg_id:
+                live["pal"] = int(color_opt["pal"])
+                live["pal_name"] = color_opt["pal_name"]
+                if "col" in patch:
+                    live["col"] = patch["col"]
+                live["swatches"] = color_opt["swatches"]
+                break
+        snap["pl"] = -1
+        rt = self._get_rt(key)
+        rt["last_color_id"] = color_opt.get("id")
+        rt["last_color_name"] = color_opt.get("name") or color_opt["pal_name"]
+        seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
+        self._log(f"{dev['name']} / {seg_name} color -> {rt['last_color_name']}")
+        return {"success": bool(resp.get("success", True)), "color": rt["last_color_name"], "patch": patch}
 
     def delete_look(self, device_id: str, seg_id: int, look_id: str) -> None:
         key = self._seg_key(device_id, seg_id)
@@ -545,6 +766,7 @@ class MixerEngine:
         look_id: str,
         keep_brightness: bool | None = None,
         transition_ds: int | None = None,
+        color_override: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         dev = self._get_device(device_id)
         snap = self.snapshots.get(device_id)
@@ -561,6 +783,14 @@ class MixerEngine:
         keep_rev = bool(seg_cfg.get("keep_reverse", False))
         tr_ds = int(seg_cfg.get("transition_ds", 7) if transition_ds is None else transition_ds)
         patch = build_segment_patch(seg_id, look, keep_brightness=keep_bri, keep_reverse=keep_rev, turn_on=True)
+        effective_look = dict(look)
+        if color_override:
+            patch = self._apply_color_override_to_patch(patch, color_override)
+            effective_look["pal"] = int(color_override["pal"])
+            effective_look["pal_name"] = color_override["pal_name"]
+            if "col" in patch:
+                effective_look["col"] = patch["col"]
+            effective_look["swatches"] = color_override["swatches"]
 
         async with self._get_lock(device_id):
             resp = await post_segment_patch(
@@ -570,16 +800,20 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, look, keep_bri, keep_rev)
+        self._update_cached_live(snap, seg_id, effective_look, keep_bri, keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = look["id"]
         rt["last_sig"] = look.get("sig")
-        rt["last_label"] = look["name"]
+        color_suffix = f" · {color_override.get('name') or color_override['pal_name']}" if color_override else ""
+        rt["last_label"] = f"{look['name']}{color_suffix}"
         rt["last_preset_id"] = None
-        rt["last_preset_name"] = look["name"]
+        rt["last_preset_name"] = rt["last_label"]
+        if color_override:
+            rt["last_color_id"] = color_override.get("id")
+            rt["last_color_name"] = color_override.get("name") or color_override["pal_name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
-        self._log(f"{dev['name']} / {seg_name} -> {look['name']} (saved look)")
-        return {"success": bool(resp.get("success", True)), "preset": look["name"], "effect": look["fx_name"], "patch": patch}
+        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']} (saved look)")
+        return {"success": bool(resp.get("success", True)), "preset": rt["last_label"], "effect": look["fx_name"], "patch": patch}
 
     # ---------- Scheduling & Applying ----------
 
@@ -643,6 +877,7 @@ class MixerEngine:
         source_segment_id: int | None = None,
         keep_brightness: bool | None = None,
         transition_ds: int | None = None,
+        color_override: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         dev = self._get_device(device_id)
         snap = self.snapshots.get(device_id)
@@ -673,6 +908,14 @@ class MixerEngine:
         keep_rev = bool(seg_cfg.get("keep_reverse", False))
         tr_ds = int(seg_cfg.get("transition_ds", 7) if transition_ds is None else transition_ds)
         patch = build_segment_patch(seg_id, pseg, keep_brightness=keep_bri, keep_reverse=keep_rev, turn_on=True)
+        effective_pseg = dict(pseg)
+        if color_override:
+            patch = self._apply_color_override_to_patch(patch, color_override)
+            effective_pseg["pal"] = int(color_override["pal"])
+            effective_pseg["pal_name"] = color_override["pal_name"]
+            if "col" in patch:
+                effective_pseg["col"] = patch["col"]
+            effective_pseg["swatches"] = color_override["swatches"]
 
         async with self._get_lock(device_id):
             resp = await post_segment_patch(
@@ -682,16 +925,20 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, pseg, keep_bri, keep_rev)
+        self._update_cached_live(snap, seg_id, effective_pseg, keep_bri, keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = preset["id"]
         rt["last_sig"] = _sig_for_pseg(pseg)
-        rt["last_label"] = preset["name"]
+        color_suffix = f" · {color_override.get('name') or color_override['pal_name']}" if color_override else ""
+        rt["last_label"] = f"{preset['name']}{color_suffix}"
         rt["last_preset_id"] = preset["id"]
-        rt["last_preset_name"] = preset["name"]
+        rt["last_preset_name"] = rt["last_label"]
+        if color_override:
+            rt["last_color_id"] = color_override.get("id")
+            rt["last_color_name"] = color_override.get("name") or color_override["pal_name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
-        self._log(f"{dev['name']} / {seg_name} -> {preset['name']} ({pseg['fx_name']})")
-        return {"success": bool(resp.get("success", True)), "preset": preset["name"], "effect": pseg["fx_name"], "patch": patch}
+        self._log(f"{dev['name']} / {seg_name} -> {rt['last_label']} ({pseg['fx_name']})")
+        return {"success": bool(resp.get("success", True)), "preset": rt["last_label"], "effect": pseg["fx_name"], "patch": patch}
 
     async def step_segment(self, device_id: str, seg_id: int) -> dict[str, Any] | None:
         key = self._seg_key(device_id, seg_id)
@@ -715,10 +962,11 @@ class MixerEngine:
             )
             choice = random.choice(pool or candidates)
 
+        color_override = self._choose_color_option(device_id, seg_id)
         if choice["kind"] == "look":
-            result = await self.apply_saved_look(device_id, seg_id, choice["id"])
+            result = await self.apply_saved_look(device_id, seg_id, choice["id"], color_override=color_override)
         else:
-            result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"])
+            result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"], color_override=color_override)
 
         if self.config.get("running"):
             self._schedule_segment(device_id, seg_id, self._pick_delay(seg_cfg))
@@ -949,6 +1197,25 @@ class MixerEngine:
                             "candidate_names": [c["name"] for c in candidates],
                             "preset_looks": preset_looks,
                             "saved_looks": saved_looks,
+                            "palette_pool_resolved": [
+                                self._color_option_info(did, opt) for opt in (cfg.get("palette_pool") or [])
+                            ],
+                            "neighbor_infos": self._neighbor_color_infos(did, sid),
+                        }
+                    )
+
+            palettes_out: list[dict[str, Any]] = []
+            if snap:
+                for pal_id, pal_name in enumerate(snap.get("palettes", [])):
+                    sw = resolve_swatch_colors(pal_id, "", [], snap.get("palx")) if pal_id >= 6 or pal_id == 1 else []
+                    fam = classify_color_family(pal_id, pal_name, sw)
+                    palettes_out.append(
+                        {
+                            "id": pal_id,
+                            "name": pal_name,
+                            "swatches": sw,
+                            "family": fam["family"],
+                            "is_solid": fam["is_solid"],
                         }
                     )
 
@@ -967,6 +1234,7 @@ class MixerEngine:
                     "bri": snap["bri"] if snap else None,
                     "pl": snap["pl"] if snap else None,
                     "presets": presets_out,
+                    "palettes": palettes_out,
                     "segments": segs_out,
                 }
             )
