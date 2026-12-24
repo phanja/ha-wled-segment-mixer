@@ -823,6 +823,7 @@ class MixerEngine:
         device_id: str,
         seg_id: int,
         raw_pool: list[dict[str, Any]] | None = None,
+        bag_key: str | None = None,
     ) -> dict[str, Any] | None:
         if not raw_pool:
             return None
@@ -844,16 +845,40 @@ class MixerEngine:
                     return True
             return False
 
-        # Prefer: (1) no neighbor conflict AND not immediate repeat
+        # Per-look/preset color shuffle bag so every pool color plays evenly (±1)
+        by_id = {str(o.get("id")): o for o in pool}
+        cbags = rt.setdefault("color_bags", {})
+        bkey = str(bag_key or "__default__")
+        bag = [cid for cid in (cbags.get(bkey) or []) if cid in by_id]
+        if not bag:
+            bag = list(by_id.keys())
+            random.shuffle(bag)
+            if len(bag) > 1 and bag[0] == last_cid:
+                swap_idx = random.randint(1, len(bag) - 1)
+                bag[0], bag[swap_idx] = bag[swap_idx], bag[0]
+
+        # Pick first non-conflicting color in the bag (conflicting ones stay queued!)
+        for idx, cid in enumerate(bag):
+            opt = by_id[cid]
+            if not conflicts_neighbor(opt):
+                bag.pop(idx)
+                cbags[bkey] = bag
+                return opt
+
+        # Every remaining color in the bag conflicts: try any safe color from the full pool
         safe = [o for o in pool if not conflicts_neighbor(o)]
         no_repeat_safe = [o for o in safe if o.get("id") != last_cid] if len(safe) > 1 else safe
         if no_repeat_safe:
+            cbags[bkey] = bag
             return random.choice(no_repeat_safe)
         if safe:
+            cbags[bkey] = bag
             return random.choice(safe)
-        # Fallback: relax neighbor rule, keep no-repeat if possible
-        no_repeat = [o for o in pool if o.get("id") != last_cid] if len(pool) > 1 else pool
-        return random.choice(no_repeat or pool)
+
+        # Fallback: relax neighbor check and advance bag cleanly
+        chosen_id = bag.pop(0)
+        cbags[bkey] = bag
+        return by_id[chosen_id]
 
     def _apply_color_override_to_patch(
         self, patch: dict[str, Any], color_opt: dict[str, Any]
@@ -876,14 +901,17 @@ class MixerEngine:
         # Use active/last look or preset's own color pool
         raw_pool: list[dict[str, Any]] = []
         last_id = rt.get("last_id")
+        bag_key = None
         if last_id:
             lk = next((x for x in self.config.get("looks", {}).get(key, []) if x["id"] == last_id), None)
             if lk:
                 raw_pool = lk.get("color_pool") or []
+                bag_key = lk["id"]
         if not raw_pool and rt.get("last_sig"):
             seg_cfg = self.config["segments"].get(key, {})
             raw_pool = (seg_cfg.get("preset_color_rules") or {}).get(rt["last_sig"], {}).get("color_pool") or []
-        color_opt = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool)
+            bag_key = f"preset:{rt['last_sig']}"
+        color_opt = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool, bag_key=bag_key)
         if not color_opt:
             return None
         key = self._seg_key(device_id, seg_id)
@@ -938,7 +966,9 @@ class MixerEngine:
             raise KeyError(f"Look '{look_id}' not found")
 
         if color_override is None and auto_color_pool:
-            color_override = self._choose_color_option(device_id, seg_id, raw_pool=look.get("color_pool") or None)
+            color_override = self._choose_color_option(
+                device_id, seg_id, raw_pool=look.get("color_pool") or None, bag_key=look["id"]
+            )
 
         seg_cfg = self.config["segments"].get(key, {})
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
@@ -1071,8 +1101,9 @@ class MixerEngine:
             raise KeyError(f"Segment {src_sid} not found in preset '{preset['name']}'")
 
         if color_override is None and auto_color_pool:
-            raw_pool = (seg_cfg.get("preset_color_rules") or {}).get(_sig_for_pseg(pseg), {}).get("color_pool") or None
-            color_override = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool)
+            sig = _sig_for_pseg(pseg)
+            raw_pool = (seg_cfg.get("preset_color_rules") or {}).get(sig, {}).get("color_pool") or None
+            color_override = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool, bag_key=f"preset:{sig}")
 
         keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
         keep_rev = bool(seg_cfg.get("keep_reverse", False))
@@ -1147,6 +1178,7 @@ class MixerEngine:
                 device_id,
                 seg_id,
                 raw_pool=lk.get("color_pool") or None,
+                bag_key=lk["id"],
             )
             result = await self.apply_saved_look(device_id, seg_id, choice["id"], color_override=color_override)
         else:
@@ -1155,6 +1187,7 @@ class MixerEngine:
                 device_id,
                 seg_id,
                 raw_pool=grp.get("color_pool") or None,
+                bag_key=f"preset:{grp.get('sig', choice['id'])}",
             )
             result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"], color_override=color_override)
 
