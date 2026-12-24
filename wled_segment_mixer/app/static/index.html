@@ -20,35 +20,35 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px;
+      padding: 18px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.4;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 14px; }
     header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-    h1 { margin: 0 0 4px; font-size: 1.45rem; }
-    h2 { margin: 0; font-size: 1.08rem; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    h1 { margin: 0 0 2px; font-size: 1.4rem; }
+    h2 { margin: 0; font-size: 1.05rem; }
+    .sub { color: var(--muted); font-size: 0.86rem; margin: 0; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px;
     }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
     .space { justify-content: space-between; }
     input, select, button {
       font: inherit;
       border-radius: 8px;
       border: 1px solid var(--border);
-      padding: 7px 11px;
+      padding: 6px 10px;
       background: #12161c;
       color: var(--text);
     }
-    input[type="number"] { width: 72px; }
-    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+    input[type="number"] { width: 66px; padding: 4px 7px; }
+    input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
     button {
       cursor: pointer;
       background: var(--accent);
@@ -59,13 +59,15 @@
     button.secondary { background: #262d38; border-color: var(--border); }
     button.danger { background: var(--red); border-color: var(--red); }
     button.success { background: var(--green); border-color: var(--green); color: #09130c; }
-    button.small { padding: 4px 9px; font-size: 0.82rem; }
+    button.active-tab { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); color: var(--text); }
+    button.small { padding: 4px 9px; font-size: 0.8rem; }
+    button.tiny { padding: 2px 7px; font-size: 0.72rem; border-radius: 6px; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .badge {
       display: inline-block;
-      padding: 2px 9px;
+      padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.73rem;
       font-weight: 600;
       background: #262d38;
       color: var(--muted);
@@ -73,51 +75,51 @@
     .badge.on { background: rgba(34, 197, 94, 0.18); color: var(--green); }
     .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
     .badge.off { background: rgba(239, 68, 68, 0.16); color: var(--red); }
-    .seg-list { display: grid; gap: 10px; margin-top: 12px; }
+    .badge.dupe { background: rgba(59, 130, 246, 0.18); color: #93c5fd; padding: 1px 6px; font-size: 0.68rem; }
+    .seg-list { display: grid; gap: 8px; margin-top: 10px; }
     .seg {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px 12px;
       display: grid;
-      gap: 10px;
+      gap: 9px;
     }
+    .seg.is-cycling { border-color: rgba(34, 197, 94, 0.45); }
     .seg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .seg-meta { color: var(--muted); font-size: 0.82rem; }
-    .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; margin-right: 4px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.85rem; }
-    .controls label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+    .seg-title { cursor: pointer; display: grid; gap: 2px; min-width: 220px; flex: 1; }
+    .seg-meta { color: var(--muted); font-size: 0.8rem; }
+    .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; margin-right: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.82rem; border-top: 1px solid rgba(44, 52, 64, 0.6); padding-top: 8px; }
+    .controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+    .preset-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .preset-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      gap: 8px;
-      margin-top: 2px;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 7px;
     }
     .pcard {
       background: #10141a;
       border: 1px solid var(--border);
       border-radius: 9px;
-      padding: 8px 10px;
+      padding: 8px 9px;
       display: grid;
       gap: 4px;
       transition: border-color 0.15s, background 0.15s, opacity 0.15s;
     }
-    .pcard.in-pool { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.08); }
-    .pcard.pinned { border-color: var(--accent); background: rgba(59, 130, 246, 0.16); }
+    .pcard.in-pool { border-color: rgba(59, 130, 246, 0.6); background: rgba(59, 130, 246, 0.1); }
     .pcard.is-last { box-shadow: 0 0 0 1px var(--green) inset; }
-    .pcard.is-off { opacity: 0.5; }
-    .pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .pcard.is-off { opacity: 0.48; }
+    .pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
     .pcard-name { font-size: 0.8rem; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pcard-fx { font-size: 0.82rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pcard-sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pcard-fx { font-size: 0.8rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pcard-sub { font-size: 0.71rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pcard-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 2px; }
     .pcard-toggle { font-size: 0.72rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-    .pcard-toggle input { width: 14px; height: 14px; margin: 0; }
-    .btn-play { padding: 2px 8px; font-size: 0.72rem; border-radius: 6px; }
-    .preset-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid rgba(44, 52, 64, 0.65); padding-top: 8px; }
-    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--muted); max-height: 150px; overflow-y: auto; display: grid; gap: 3px; }
+    .pcard-toggle input { width: 13px; height: 13px; margin: 0; }
+    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--muted); max-height: 140px; overflow-y: auto; display: grid; gap: 3px; }
     .log .error { color: var(--red); }
-    .status-toast { font-size: 0.85rem; color: var(--muted); min-height: 18px; }
+    .status-toast { font-size: 0.84rem; color: var(--muted); min-height: 18px; }
   </style>
 </head>
 <body>
@@ -125,7 +127,7 @@
     <header>
       <div>
         <h1>WLED Segment Mixer</h1>
-        <p class="sub">Independently cycle WLED presets per segment across any local controllers without overwriting other segments.</p>
+        <p class="sub">Deduplicated per-segment effect cycling across any local WLED controllers.</p>
       </div>
       <div class="row">
         <span id="runBadge" class="badge">Stopped</span>
@@ -134,11 +136,18 @@
         <button id="pauseBtn" class="secondary">Pause</button>
         <button id="stopOffBtn" class="danger">Stop &amp; Off</button>
         <button id="shuffleBtn" class="secondary">Shuffle Now</button>
-        <button id="syncBtn" class="secondary">Sync Presets</button>
+        <button id="syncBtn" class="secondary">Sync</button>
       </div>
     </header>
 
-    <div id="toast" class="status-toast"></div>
+    <div class="row space">
+      <div id="toast" class="status-toast"></div>
+      <div class="row">
+        <button id="expandAllBtn" class="secondary small">Expand All</button>
+        <button id="collapseAllBtn" class="secondary small">Collapse All</button>
+      </div>
+    </div>
+
     <div id="devices"></div>
 
     <div class="card">
@@ -159,6 +168,7 @@
   <script>
     let state = null;
     const toast = document.getElementById("toast");
+    const expandedSegs = new Set();
     const showAllSeasons = new Set();
 
     function setToast(msg) {
@@ -197,6 +207,12 @@
       return new Date(ts * 1000).toLocaleTimeString();
     }
 
+    function getSegEntry(devId, segId) {
+      const dev = state.devices.find((d) => d.id === devId);
+      if (!dev) return null;
+      return dev.segments.find((s) => s.live.id === segId) || null;
+    }
+
     async function loadStatus() {
       try {
         state = await api("api/status");
@@ -204,6 +220,72 @@
       } catch (e) {
         setToast(`Error: ${e.message}`);
       }
+    }
+
+    function renderPresetCard(devId, segId, p) {
+      const cls = [
+        "pcard",
+        p.in_pool ? "in-pool" : "",
+        p.is_last ? "is-last" : "",
+        !p.on ? "is-off" : "",
+      ].filter(Boolean).join(" ");
+      const dupeBadge = p.dupe_count > 1 ? `<span class="badge dupe">×${p.dupe_count}</span>` : "";
+      const fromText = p.source_names && p.source_names.length > 1
+        ? `from ${p.source_names.join(", ")}`
+        : `spd ${p.sx} · int ${p.ix} · ${p.pal_name}`;
+      const subTitle = p.source_names && p.source_names.length > 1
+        ? `spd ${p.sx} · int ${p.ix} · ${p.pal_name} (${p.source_names.join(", ")})`
+        : `${p.pal_name}`;
+      return `
+        <div class="${cls}">
+          <div class="pcard-top">
+            <span class="pcard-name" title="${esc(p.name)}">${esc(p.name)}</span>
+            <div class="row" style="gap: 3px; flex-wrap: nowrap;">
+              ${dupeBadge}
+              <span class="badge" style="padding: 1px 6px; font-size: 0.66rem;">${esc(p.season)}</span>
+            </div>
+          </div>
+          <div class="pcard-fx" title="${esc(p.fx_name)}">${rgbDot(p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
+          <div class="pcard-sub" title="${esc(subTitle)}">${esc(fromText)}</div>
+          <div class="pcard-actions">
+            <label class="pcard-toggle">
+              <input type="checkbox" ${p.in_pool ? "checked" : ""} data-action="toggle-preset" data-dev="${esc(devId)}" data-seg="${segId}" data-preset="${esc(p.id)}" data-sources="${esc((p.source_ids || [p.id]).join(","))}" />
+              ${p.in_pool ? "Include" : "Excluded"}
+            </label>
+            <button class="secondary tiny" data-action="apply-preset-card" data-dev="${esc(devId)}" data-seg="${segId}" data-preset="${esc(p.id)}">Apply</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSavedLookCard(devId, segId, lk) {
+      const cls = [
+        "pcard",
+        lk.enabled ? "in-pool" : "is-off",
+        lk.is_last ? "is-last" : "",
+      ].filter(Boolean).join(" ");
+      const from = (lk.sources && lk.sources.length) ? `from ${lk.sources.join(", ")}` : "saved";
+      return `
+        <div class="${cls}">
+          <div class="pcard-top">
+            <span class="pcard-name" title="${esc(lk.name)}">${esc(lk.name)}</span>
+            <span class="badge" style="padding: 1px 6px; font-size: 0.66rem;">${esc(lk.season)}</span>
+          </div>
+          <div class="pcard-fx" title="${esc(lk.fx_name)}">${rgbDot(lk.col)}${esc(lk.fx_name)} · spd ${lk.sx}</div>
+          <div class="pcard-sub" title="${esc(from)}">int ${lk.ix} · ${esc(lk.pal_name)} · ${esc(from)}</div>
+          <div class="pcard-actions">
+            <label class="pcard-toggle">
+              <input type="checkbox" ${lk.enabled ? "checked" : ""} data-action="toggle-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" />
+              ${lk.enabled ? "Include" : "Excluded"}
+            </label>
+            <div class="row" style="gap: 3px; flex-wrap: nowrap;">
+              <button class="secondary tiny" data-action="rename-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" data-name="${esc(lk.name)}" title="Rename">Edit</button>
+              <button class="secondary tiny" data-action="apply-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}">Apply</button>
+              <button class="danger tiny" data-action="delete-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" title="Delete">×</button>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function render() {
@@ -222,122 +304,156 @@
       const devicesEl = document.getElementById("devices");
       if (!state.devices.length) {
         devicesEl.innerHTML = `<div class="card"><div class="sub">No WLED controllers added yet. Use <strong>Add WLED Controller</strong> below to connect one by IP address.</div></div>`;
-      } else devicesEl.innerHTML = state.devices.map((dev) => {
-        const badge = dev.online
-          ? `<span class="badge on">Online · v${esc(dev.version)} · ${dev.led_count} LEDs</span>`
-          : `<span class="badge off">Offline</span>`;
-        const plWarn = dev.pl > 0
-          ? `<span class="badge warn">WLED playlist ${dev.pl} active (stops on first write)</span>`
-          : "";
-        const err = dev.error ? `<div class="sub" style="color: var(--red); margin-top: 6px;">${esc(dev.error)}</div>` : "";
+      } else {
+        devicesEl.innerHTML = state.devices.map((dev) => {
+          const badge = dev.online
+            ? `<span class="badge on">Online · v${esc(dev.version)} · ${dev.led_count} LEDs</span>`
+            : `<span class="badge off">Offline</span>`;
+          const plWarn = dev.pl > 0
+            ? `<span class="badge warn">WLED playlist ${dev.pl} active (stops on first write)</span>`
+            : "";
+          const err = dev.error ? `<div class="sub" style="color: var(--red); margin-top: 6px;">${esc(dev.error)}</div>` : "";
 
-        const segRows = (dev.segments || []).map((entry) => {
-          const live = entry.live;
-          const cfg = entry.config;
-          const rt = entry.runtime || {};
-          const selected = new Set((cfg.presets || []).map(String));
-          const dueIn = rt.next_change_at ? Math.max(0, Math.round(rt.next_change_at - Date.now() / 1000)) : null;
-          const segKey = `${dev.id}:${live.id}`;
-          const showingAll = showAllSeasons.has(segKey) || state.active_season === "All";
-          const allLooks = entry.preset_looks || [];
-          const visibleLooks = showingAll
-            ? allLooks
-            : allLooks.filter((p) => p.season === state.active_season);
+          const segRows = (dev.segments || []).map((entry) => {
+            const live = entry.live;
+            const cfg = entry.config;
+            const rt = entry.runtime || {};
+            const segKey = `${dev.id}:${live.id}`;
+            const isOpen = expandedSegs.has(segKey);
+            const useSaved = Boolean(cfg.use_saved_looks);
+            const hasPins = (cfg.presets || []).length > 0;
+            const showingAll = showAllSeasons.has(segKey) || state.active_season === "All";
+            const dueIn = rt.next_change_at ? Math.max(0, Math.round(rt.next_change_at - Date.now() / 1000)) : null;
 
-          const cards = visibleLooks.map((p) => {
-            const cls = [
-              "pcard",
-              p.in_pool ? "in-pool" : "",
-              p.pinned ? "pinned" : "",
-              p.is_last ? "is-last" : "",
-              !p.on ? "is-off" : "",
-            ].filter(Boolean).join(" ");
-            return `
-              <div class="${cls}">
-                <div class="pcard-top">
-                  <span class="pcard-name">${esc(p.name)}</span>
-                  <span class="badge" style="padding: 1px 6px; font-size: 0.68rem;">${esc(p.season)}</span>
-                </div>
-                <div class="pcard-fx" title="${esc(p.fx_name)}">${rgbDot(p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
-                <div class="pcard-sub" title="${esc(p.pal_name)}">spd ${p.sx} · int ${p.ix} · ${esc(p.pal_name)}</div>
-                <div class="pcard-actions">
-                  <label class="pcard-toggle">
-                    <input type="checkbox" ${p.pinned ? "checked" : ""} data-action="toggle-preset" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}" />
-                    ${p.pinned ? "Pinned" : (p.in_pool ? "Auto" : "Pin")}
+            const allPresetLooks = entry.preset_looks || [];
+            const visiblePresets = showingAll
+              ? allPresetLooks
+              : allPresetLooks.filter((p) => p.season === state.active_season || p.season === "Multi");
+
+            const allSavedLooks = entry.saved_looks || [];
+            const visibleSaved = showingAll
+              ? allSavedLooks
+              : allSavedLooks.filter((lk) => lk.season === state.active_season || lk.season === "All" || lk.season === "Multi");
+
+            const sourceTag = useSaved
+              ? `${entry.candidate_count} saved look${entry.candidate_count === 1 ? "" : "s"}`
+              : `${entry.candidate_count} unique in pool${cfg.dedupe === false ? " (all)" : ""}${hasPins ? " · custom" : ""}`;
+
+            const statusPill = cfg.locked
+              ? `<span class="badge warn">Locked</span>`
+              : (cfg.enabled ? `<span class="badge on">Cycle</span>` : `<span class="badge">Off</span>`);
+
+            let bodyHtml = "";
+            if (isOpen) {
+              const gridHtml = useSaved
+                ? (visibleSaved.length
+                    ? visibleSaved.map((lk) => renderSavedLookCard(dev.id, live.id, lk)).join("")
+                    : `<div class="sub">No saved looks yet for ${esc(showingAll ? "any season" : state.active_season)}. Click <strong>Save Unique Looks</strong> to capture them from WLED presets.</div>`)
+                : (visiblePresets.length
+                    ? visiblePresets.map((p) => renderPresetCard(dev.id, live.id, p)).join("")
+                    : `<div class="sub">No presets for this segment in ${esc(state.active_season)}.</div>`);
+
+              bodyHtml = `
+                <div class="controls">
+                  <label><input type="checkbox" ${cfg.enabled ? "checked" : ""} data-action="cfg" data-field="enabled" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Cycle</label>
+                  <label><input type="checkbox" ${cfg.locked ? "checked" : ""} data-action="cfg" data-field="locked" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Lock</label>
+                  <label><input type="checkbox" ${cfg.keep_brightness ? "checked" : ""} data-action="cfg" data-field="keep_brightness" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep bri</label>
+                  <label><input type="checkbox" ${cfg.dedupe !== false ? "checked" : ""} data-action="cfg" data-field="dedupe" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Dedupe</label>
+                  <label>Mode
+                    <select data-action="cfg" data-field="mode" data-dev="${esc(dev.id)}" data-seg="${live.id}">
+                      <option value="shuffle" ${cfg.mode === "shuffle" ? "selected" : ""}>Shuffle</option>
+                      <option value="sequential" ${cfg.mode === "sequential" ? "selected" : ""}>Sequential</option>
+                    </select>
                   </label>
-                  <button class="secondary btn-play" data-action="apply-preset-card" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}">Apply</button>
+                  <label>Min s <input type="number" min="2" max="3600" value="${cfg.min_seconds}" data-action="cfg" data-field="min_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
+                  <label>Max s <input type="number" min="2" max="3600" value="${cfg.max_seconds}" data-action="cfg" data-field="max_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
+                  <label>Fade ds <input type="number" min="0" max="255" value="${cfg.transition_ds}" data-action="cfg" data-field="transition_ds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
                 </div>
+                <div class="preset-toolbar">
+                  <div class="row">
+                    <button class="secondary small ${!useSaved ? "active-tab" : ""}" data-action="set-source" data-mode="live" data-dev="${esc(dev.id)}" data-seg="${live.id}">Live Presets (${visiblePresets.length})</button>
+                    <button class="secondary small ${useSaved ? "active-tab" : ""}" data-action="set-source" data-mode="saved" data-dev="${esc(dev.id)}" data-seg="${live.id}">Saved Looks (${allSavedLooks.length})</button>
+                    <button class="small" data-action="capture-looks" data-dev="${esc(dev.id)}" data-seg="${live.id}">Save Unique Looks</button>
+                  </div>
+                  <div class="row">
+                    ${state.active_season !== "All" ? `<button class="secondary small" data-action="toggle-all-seasons" data-dev="${esc(dev.id)}" data-seg="${live.id}">${showAllSeasons.has(segKey) ? `Only ${esc(state.active_season)}` : "Show all seasons"}</button>` : ""}
+                    ${!useSaved ? `
+                      <button class="secondary small" data-action="select-all-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Select All</button>
+                      <button class="secondary small" data-action="clear-all-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Clear</button>
+                      ${hasPins ? `<button class="secondary small" data-action="reset-auto" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset Auto</button>` : ""}
+                    ` : ""}
+                  </div>
+                </div>
+                <div class="preset-grid">${gridHtml}</div>
+              `;
+            }
+
+            return `
+              <div class="seg ${state.running && cfg.enabled && !cfg.locked ? "is-cycling" : ""}">
+                <div class="seg-head">
+                  <div class="seg-title" data-action="toggle-expand" data-dev="${esc(dev.id)}" data-seg="${live.id}">
+                    <div class="row">
+                      <strong>${esc(live.name)}</strong>
+                      <span class="seg-meta">#${live.id} · ${live.start}–${live.stop} (${live.len} LEDs)</span>
+                      ${statusPill}
+                    </div>
+                    <div class="seg-meta">
+                      ${rgbDot(live.col)}${esc(live.fx_name)} · bri ${live.bri} · spd ${live.sx} · int ${live.ix} · ${esc(live.pal_name)}
+                      · <span>${sourceTag}</span>
+                      ${rt.last_preset_name ? ` · last: <strong>${esc(rt.last_preset_name)}</strong>` : ""}
+                      ${dueIn !== null && state.running && cfg.enabled && !cfg.locked ? ` · next in ${dueIn}s` : ""}
+                    </div>
+                  </div>
+                  <div class="row">
+                    <button class="secondary small" data-action="solo-seg" data-dev="${esc(dev.id)}" data-seg="${live.id}" title="Disable all other segments and cycle only this one">Solo</button>
+                    <button class="secondary small" data-action="next-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Next</button>
+                    <button class="secondary small" data-action="toggle-expand" data-dev="${esc(dev.id)}" data-seg="${live.id}">${isOpen ? "Hide ▴" : "Effects ▾"}</button>
+                  </div>
+                </div>
+                ${bodyHtml}
               </div>
             `;
           }).join("");
 
           return `
-            <div class="seg">
-              <div class="seg-head">
-                <div>
-                  <strong>${esc(live.name)}</strong> <span class="seg-meta">#${live.id} · ${live.start}–${live.stop} (${live.len} LEDs)</span>
-                  <div class="seg-meta">
-                    ${rgbDot(live.col)}${esc(live.fx_name)} · bri ${live.bri} · spd ${live.sx} · int ${live.ix} · ${esc(live.pal_name)}
-                    ${rt.last_preset_name ? ` · last: <strong>${esc(rt.last_preset_name)}</strong>` : ""}
-                    ${dueIn !== null && cfg.enabled && !cfg.locked ? ` · next in ${dueIn}s` : ""}
-                  </div>
+            <div class="card" style="margin-bottom: 14px;">
+              <div class="row space">
+                <div class="row">
+                  <h2>${esc(dev.name)}</h2>
+                  <span class="seg-meta">${esc(dev.ip)}</span>
+                  ${badge}
+                  ${plWarn}
                 </div>
                 <div class="row">
-                  <button class="secondary small" data-action="next-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Next</button>
+                  <button class="secondary small" data-action="sync-dev" data-dev="${esc(dev.id)}">Sync</button>
+                  <button class="danger small" data-action="remove-dev" data-dev="${esc(dev.id)}">Remove</button>
                 </div>
               </div>
-              <div class="controls">
-                <label><input type="checkbox" ${cfg.enabled ? "checked" : ""} data-action="cfg" data-field="enabled" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Cycle</label>
-                <label><input type="checkbox" ${cfg.locked ? "checked" : ""} data-action="cfg" data-field="locked" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Lock</label>
-                <label><input type="checkbox" ${cfg.keep_brightness ? "checked" : ""} data-action="cfg" data-field="keep_brightness" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep bri</label>
-                <label>Mode
-                  <select data-action="cfg" data-field="mode" data-dev="${esc(dev.id)}" data-seg="${live.id}">
-                    <option value="shuffle" ${cfg.mode === "shuffle" ? "selected" : ""}>Shuffle</option>
-                    <option value="sequential" ${cfg.mode === "sequential" ? "selected" : ""}>Sequential</option>
-                  </select>
-                </label>
-                <label>Min s <input type="number" min="2" max="3600" value="${cfg.min_seconds}" data-action="cfg" data-field="min_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
-                <label>Max s <input type="number" min="2" max="3600" value="${cfg.max_seconds}" data-action="cfg" data-field="max_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
-                <label>Fade ds <input type="number" min="0" max="255" value="${cfg.transition_ds}" data-action="cfg" data-field="transition_ds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
-                <span class="seg-meta">${entry.candidate_count} preset${entry.candidate_count === 1 ? "" : "s"} in pool${selected.size === 0 ? " (auto)" : " (pinned)"}</span>
-              </div>
-              <div class="preset-toolbar">
-                <span class="seg-meta">Preset effects for <strong>${esc(live.name)}</strong> (${visibleLooks.length} shown${state.active_season !== "All" && !showAllSeasons.has(segKey) ? ` · ${esc(state.active_season)}` : ""})</span>
-                <div class="row">
-                  ${state.active_season !== "All" ? `<button class="secondary small" data-action="toggle-all-seasons" data-dev="${esc(dev.id)}" data-seg="${live.id}">${showAllSeasons.has(segKey) ? `Only ${esc(state.active_season)}` : `Show all (${allLooks.length})`}</button>` : ""}
-                  ${selected.size > 0 ? `<button class="secondary small" data-action="clear-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset to Auto</button>` : ""}
-                </div>
-              </div>
-              <div class="preset-grid">${cards || '<span class="seg-meta">No presets for this segment in the active season.</span>'}</div>
+              ${err}
+              <div class="seg-list">${segRows || '<div class="sub">No segments loaded yet. Click Sync.</div>'}</div>
             </div>
           `;
         }).join("");
-
-        return `
-          <div class="card" style="margin-bottom: 16px;">
-            <div class="row space">
-              <div class="row">
-                <h2>${esc(dev.name)}</h2>
-                <span class="seg-meta">${esc(dev.ip)}</span>
-                ${badge}
-                ${plWarn}
-              </div>
-              <div class="row">
-                <button class="secondary small" data-action="sync-dev" data-dev="${esc(dev.id)}">Sync</button>
-                <button class="danger small" data-action="remove-dev" data-dev="${esc(dev.id)}">Remove</button>
-              </div>
-            </div>
-            ${err}
-            <div class="seg-list">${segRows || '<div class="sub">No segments loaded yet. Click Sync.</div>'}</div>
-          </div>
-        `;
-      }).join("");
+      }
 
       const logEl = document.getElementById("activityLog");
       logEl.innerHTML = (state.activity_log || []).map((entry) =>
         `<div class="${entry.level === "error" ? "error" : ""}">[${fmtTime(entry.ts)}] ${esc(entry.message)}</div>`
       ).join("") || "<div>No activity yet.</div>";
     }
+
+    document.getElementById("expandAllBtn").addEventListener("click", () => {
+      if (!state) return;
+      for (const dev of state.devices) {
+        for (const s of dev.segments || []) expandedSegs.add(`${dev.id}:${s.live.id}`);
+      }
+      render();
+    });
+
+    document.getElementById("collapseAllBtn").addEventListener("click", () => {
+      expandedSegs.clear();
+      render();
+    });
 
     document.getElementById("seasonSelect").addEventListener("change", async (e) => {
       state = await api("api/season", { method: "POST", body: JSON.stringify({ season: e.target.value }) });
@@ -392,17 +508,30 @@
     document.getElementById("devices").addEventListener("click", async (e) => {
       const el = e.target.closest("[data-action]");
       if (!el) return;
+      if (el.tagName === "INPUT" || el.tagName === "SELECT") return;
       const action = el.dataset.action;
       const devId = el.dataset.dev;
       const segId = Number(el.dataset.seg);
       try {
-        if (action === "sync-dev") {
+        if (action === "toggle-expand") {
+          const key = `${devId}:${segId}`;
+          if (expandedSegs.has(key)) expandedSegs.delete(key);
+          else expandedSegs.add(key);
+          render();
+        } else if (action === "sync-dev") {
           state = await api(`api/devices/${encodeURIComponent(devId)}/sync`, { method: "POST" });
           setToast(`Synced ${devId}`);
           render();
         } else if (action === "remove-dev") {
           if (!confirm(`Remove ${devId} from WLED Segment Mixer?`)) return;
           state = await api(`api/devices/${encodeURIComponent(devId)}`, { method: "DELETE" });
+          render();
+        } else if (action === "solo-seg") {
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/solo`, {
+            method: "POST",
+            body: JSON.stringify({ step_immediately: true }),
+          });
+          setToast(`Solo cycling segment #${segId}`);
           render();
         } else if (action === "apply-preset-card") {
           const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/apply`, {
@@ -412,17 +541,69 @@
           state = res.status;
           setToast(`Applied ${res.result.preset} (${res.result.effect})`);
           render();
-        } else if (action === "toggle-all-seasons") {
-          const key = `${devId}:${segId}`;
-          if (showAllSeasons.has(key)) showAllSeasons.delete(key);
-          else showAllSeasons.add(key);
-          render();
         } else if (action === "next-one") {
           const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/next`, { method: "POST" });
           state = res.status;
           setToast(`Stepped to ${res.result.preset} (${res.result.effect})`);
           render();
-        } else if (action === "clear-presets") {
+        } else if (action === "toggle-all-seasons") {
+          const key = `${devId}:${segId}`;
+          if (showAllSeasons.has(key)) showAllSeasons.delete(key);
+          else showAllSeasons.add(key);
+          render();
+        } else if (action === "set-source") {
+          const useSaved = el.dataset.mode === "saved";
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ use_saved_looks: useSaved }),
+          });
+          render();
+        } else if (action === "capture-looks") {
+          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/capture`, {
+            method: "POST",
+            body: JSON.stringify({ season: state.active_season, include_off: false, switch_to_saved: true }),
+          });
+          state = res.status;
+          setToast(`Saved looks: +${res.result.added} new, ${res.result.merged} merged (${res.result.total} total)`);
+          render();
+        } else if (action === "apply-look") {
+          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(el.dataset.look)}/apply`, {
+            method: "POST",
+          });
+          state = res.status;
+          setToast(`Applied saved look: ${res.result.preset}`);
+          render();
+        } else if (action === "rename-look") {
+          const nextName = prompt("Rename look:", el.dataset.name || "");
+          if (!nextName || !nextName.trim()) return;
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(el.dataset.look)}`, {
+            method: "PUT",
+            body: JSON.stringify({ name: nextName.trim() }),
+          });
+          render();
+        } else if (action === "delete-look") {
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(el.dataset.look)}`, {
+            method: "DELETE",
+          });
+          render();
+        } else if (action === "select-all-presets") {
+          const entry = getSegEntry(devId, segId);
+          const allIds = (entry.preset_looks || [])
+            .filter((p) => (state.active_season === "All" || p.season === state.active_season || p.season === "Multi") && p.on)
+            .map((p) => p.id);
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ presets: allIds }),
+          });
+          render();
+        } else if (action === "clear-all-presets") {
+          // Sentinel "__none__" pins an empty usable set so all appear excluded cleanly
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ presets: ["__none__"] }),
+          });
+          render();
+        } else if (action === "reset-auto") {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
             body: JSON.stringify({ presets: [] }),
@@ -438,31 +619,53 @@
       const el = e.target;
       const devId = el.dataset.dev;
       const segId = Number(el.dataset.seg);
-      if (el.dataset.action === "toggle-preset") {
-        try {
-          const dev = state.devices.find((d) => d.id === devId);
-          const seg = dev.segments.find((s) => s.live.id === segId);
-          const cur = new Set((seg.config.presets || []).map(String));
+      try {
+        if (el.dataset.action === "toggle-preset") {
+          const entry = getSegEntry(devId, segId);
+          const currentSelected = new Set((entry.config.presets || []).map(String));
+          const sources = (el.dataset.sources || el.dataset.preset).split(",").filter(Boolean);
           const pid = String(el.dataset.preset);
-          if (el.checked) cur.add(pid);
-          else cur.delete(pid);
+
+          let nextSet;
+          if (currentSelected.size === 0) {
+            // Leaving Auto mode: keep every OTHER currently in-pool item!
+            nextSet = new Set(
+              (entry.preset_looks || []).filter((p) => p.in_pool).map((p) => String(p.id))
+            );
+          } else {
+            nextSet = new Set(currentSelected);
+            nextSet.delete("__none__");
+          }
+
+          if (el.checked) {
+            nextSet.add(pid);
+          } else {
+            for (const sid of sources) nextSet.delete(sid);
+            nextSet.delete(pid);
+          }
+
+          const arr = nextSet.size ? Array.from(nextSet) : ["__none__"];
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
-            body: JSON.stringify({ presets: Array.from(cur) }),
+            body: JSON.stringify({ presets: arr }),
           });
           render();
-        } catch (err) {
-          setToast(`Error: ${err.message}`);
+          return;
         }
-        return;
-      }
-      if (el.dataset.action !== "cfg") return;
-      const field = el.dataset.field;
-      let val;
-      if (el.type === "checkbox") val = el.checked;
-      else if (el.type === "number") val = Number(el.value);
-      else val = el.value;
-      try {
+        if (el.dataset.action === "toggle-look") {
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(el.dataset.look)}`, {
+            method: "PUT",
+            body: JSON.stringify({ enabled: el.checked }),
+          });
+          render();
+          return;
+        }
+        if (el.dataset.action !== "cfg") return;
+        const field = el.dataset.field;
+        let val;
+        if (el.type === "checkbox") val = el.checked;
+        else if (el.type === "number") val = Number(el.value);
+        else val = el.value;
         state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
           method: "PUT",
           body: JSON.stringify({ [field]: val }),

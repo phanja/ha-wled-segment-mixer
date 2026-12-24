@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from typing import Any
 
@@ -33,6 +35,13 @@ _SEASON_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Halloween", re.compile(r"^(halloween|spooky)\b|^h\d+$", re.IGNORECASE)),
     ("Fall", re.compile(r"^(fall|thanksgiving|autumn)\b|^f\d+$", re.IGNORECASE)),
 ]
+
+
+def effect_signature(raw: dict[str, Any]) -> str:
+    """Compute a deterministic hash for a segment's effect/appearance settings."""
+    canonical = {k: raw[k] for k in SAFE_SEGMENT_KEYS if k in raw}
+    blob = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:10]
 
 
 def classify_season(preset_name: str) -> str:
@@ -97,6 +106,7 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
             sid = str(seg["id"])
             fx_id = int(seg.get("fx", 0))
             pal_id = int(seg.get("pal", 0))
+            raw_fields = {k: seg[k] for k in SAFE_SEGMENT_KEYS if k in seg}
             segs[sid] = {
                 "id": int(seg["id"]),
                 "name": str(seg.get("n") or f"Segment {sid}"),
@@ -109,7 +119,8 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
                 "sx": int(seg.get("sx", 128)),
                 "ix": int(seg.get("ix", 128)),
                 "col": seg.get("col", [[255, 255, 255], [0, 0, 0], [0, 0, 0]]),
-                "raw": {k: seg[k] for k in SAFE_SEGMENT_KEYS if k in seg},
+                "raw": raw_fields,
+                "sig": effect_signature(raw_fields),
             }
         parsed_presets[pid] = {
             "id": pid,

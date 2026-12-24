@@ -112,8 +112,26 @@ class SegmentUpdateRequest(BaseModel):
     max_seconds: int | None = None
     transition_ds: int | None = None
     keep_brightness: bool | None = None
+    dedupe: bool | None = None
+    use_saved_looks: bool | None = None
     presets: list[str] | None = None
     source_segment_id: int | None = None
+
+
+class CaptureLooksRequest(BaseModel):
+    season: str | None = None
+    include_off: bool = False
+    switch_to_saved: bool = True
+
+
+class UpdateLookRequest(BaseModel):
+    name: str | None = None
+    enabled: bool | None = None
+    season: str | None = None
+
+
+class SoloRequest(BaseModel):
+    step_immediately: bool = True
 
 
 class ApplyPresetRequest(BaseModel):
@@ -228,5 +246,54 @@ async def step_segment(device_id: str, seg_id: int):
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     if result is None:
-        raise HTTPException(status_code=400, detail="No matching presets for this segment/season.")
+        raise HTTPException(status_code=400, detail="No matching presets or looks for this segment/season.")
+    return {"result": result, "status": engine.get_status()}
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/solo")
+async def solo_segment(device_id: str, seg_id: int, req: SoloRequest | None = None):
+    body = req or SoloRequest()
+    await engine.solo_segment(device_id, seg_id, step_immediately=body.step_immediately)
+    return engine.get_status()
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/looks/capture")
+async def capture_looks(device_id: str, seg_id: int, req: CaptureLooksRequest | None = None):
+    body = req or CaptureLooksRequest()
+    try:
+        result = engine.capture_looks(
+            device_id=device_id,
+            seg_id=seg_id,
+            season=body.season,
+            include_off=body.include_off,
+            switch_to_saved=body.switch_to_saved,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"result": result, "status": engine.get_status()}
+
+
+@app.put("/api/segments/{device_id}/{seg_id}/looks/{look_id}")
+async def update_look(device_id: str, seg_id: int, look_id: str, req: UpdateLookRequest):
+    try:
+        engine.update_look(device_id, seg_id, look_id, req.model_dump(exclude_none=True))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return engine.get_status()
+
+
+@app.delete("/api/segments/{device_id}/{seg_id}/looks/{look_id}")
+async def delete_look(device_id: str, seg_id: int, look_id: str):
+    engine.delete_look(device_id, seg_id, look_id)
+    return engine.get_status()
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/looks/{look_id}/apply")
+async def apply_look(device_id: str, seg_id: int, look_id: str):
+    try:
+        result = await engine.apply_saved_look(device_id, seg_id, look_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
     return {"result": result, "status": engine.get_status()}

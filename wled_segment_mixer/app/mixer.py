@@ -1,4 +1,4 @@
-"""Persistent config and independent per-segment WLED scheduler engine."""
+"""Persistent config, deduplication, Look Library, and per-segment WLED scheduler."""
 
 from __future__ import annotations
 
@@ -11,7 +11,13 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.wled import build_segment_patch, fetch_device_snapshot, post_power, post_segment_patch
+from app.wled import (
+    build_segment_patch,
+    effect_signature,
+    fetch_device_snapshot,
+    post_power,
+    post_segment_patch,
+)
 
 DEFAULT_DEVICES: list[dict[str, Any]] = []
 
@@ -53,11 +59,43 @@ def _default_config() -> dict[str, Any]:
         "devices": devices,
         # keyed by f"{device_id}:{seg_id}"
         "segments": {},
+        # persistent Look Library keyed by f"{device_id}:{seg_id}"
+        "looks": {},
     }
 
 
+def _default_segment_cfg(enabled: bool = False) -> dict[str, Any]:
+    return {
+        "enabled": bool(enabled),
+        "locked": False,
+        "mode": "shuffle",
+        "min_seconds": 15,
+        "max_seconds": 45,
+        "transition_ds": 7,
+        "keep_brightness": True,
+        "dedupe": True,
+        "use_saved_looks": False,
+        # Empty list means "auto: all presets in active season where segment is on"
+        "presets": [],
+        "source_segment_id": None,
+    }
+
+
+def _sig_for_pseg(pseg: dict[str, Any]) -> str:
+    return str(pseg.get("sig") or effect_signature(pseg.get("raw", {})))
+
+
+def _auto_look_name(pseg: dict[str, Any]) -> str:
+    fx = str(pseg.get("fx_name") or f"FX {pseg.get('fx', 0)}")
+    pal = str(pseg.get("pal_name") or "").strip()
+    sx = int(pseg.get("sx", 128))
+    if pal and pal.lower() != "default":
+        return f"{fx} · {pal} (s{sx})"
+    return f"{fx} (s{sx})"
+
+
 class MixerEngine:
-    """Manages WLED controller snapshots, config persistence, and per-segment timers."""
+    """Manages WLED snapshots, Look Library, config persistence, and per-segment timers."""
 
     def __init__(self) -> None:
         self.config: dict[str, Any] = self._load_config()
@@ -78,6 +116,7 @@ class MixerEngine:
                     cfg.setdefault("active_season", "All")
                     cfg.setdefault("running", False)
                     cfg.setdefault("segments", {})
+                    cfg.setdefault("looks", {})
                     return cfg
             except Exception as exc:
                 print(f"[config] Failed to read {CONFIG_PATH}: {exc}", flush=True)
@@ -113,51 +152,180 @@ class MixerEngine:
         key = self._seg_key(device_id, seg["id"])
         cfg = self.config["segments"].get(key)
         if cfg is None:
-            cfg = {
-                "enabled": bool(seg.get("on", False)),
-                "locked": False,
-                "mode": "shuffle",
-                "min_seconds": 15,
-                "max_seconds": 45,
-                "transition_ds": 7,
-                "keep_brightness": True,
-                # Empty list means "auto: all presets in the active season where this segment is on"
-                "presets": [],
-                # Optional: pull looks from a different segment ID if desired
-                "source_segment_id": None,
-            }
+            cfg = _default_segment_cfg(enabled=bool(seg.get("on", False)))
             self.config["segments"][key] = cfg
+        else:
+            cfg.setdefault("dedupe", True)
+            cfg.setdefault("use_saved_looks", False)
+            cfg.setdefault("keep_brightness", True)
+            cfg.setdefault("presets", [])
+            cfg.setdefault("source_segment_id", None)
         return cfg
 
-    def get_candidate_presets(
-        self, device_id: str, seg_id: int, season: str | None = None
+    def _get_rt(self, key: str) -> dict[str, Any]:
+        return self.runtime.setdefault(
+            key,
+            {
+                "last_id": None,
+                "last_sig": None,
+                "last_label": None,
+                "last_preset_id": None,
+                "last_preset_name": None,
+                "next_change_at": None,
+                "seq_index": 0,
+            },
+        )
+
+    def _build_grouped_preset_looks(
+        self, device_id: str, seg_id: int, season: str | None = None, include_all_seasons: bool = False
     ) -> list[dict[str, Any]]:
+        """Build preset look entries for a segment, optionally deduplicated by effect signature."""
         snap = self.snapshots.get(device_id)
         if not snap:
             return []
         key = self._seg_key(device_id, seg_id)
         seg_cfg = self.config["segments"].get(key, {})
         active_season = season or self.config.get("active_season", "All")
-        selected_ids: list[str] = [str(x) for x in seg_cfg.get("presets", [])]
-        source_sid = str(seg_cfg["source_segment_id"]) if seg_cfg.get("source_segment_id") is not None else str(seg_id)
+        dedupe = bool(seg_cfg.get("dedupe", True))
+        selected_ids = {str(x) for x in seg_cfg.get("presets", [])}
+        src_sid = str(
+            seg_cfg["source_segment_id"]
+            if seg_cfg.get("source_segment_id") is not None
+            else seg_id
+        )
+        rt = self.runtime.get(key, {})
 
-        candidates: list[dict[str, Any]] = []
+        # Collect raw entries matching season (or all seasons for UI display)
+        raw_entries: list[dict[str, Any]] = []
         for pid, preset in snap["presets"].items():
             if preset["season"] == "System":
                 continue
-            pseg = preset["segments"].get(source_sid)
+            pseg = preset["segments"].get(src_sid)
             if not pseg:
                 continue
-            if selected_ids:
-                if pid not in selected_ids and preset["name"] not in selected_ids:
+            if not include_all_seasons and active_season != "All" and preset["season"] != active_season:
+                continue
+            is_pinned = pid in selected_ids or preset["name"] in selected_ids
+            raw_entries.append(
+                {
+                    "pid": pid,
+                    "name": preset["name"],
+                    "season": preset["season"],
+                    "pseg": pseg,
+                    "sig": _sig_for_pseg(pseg),
+                    "pinned": is_pinned,
+                }
+            )
+
+        if not dedupe:
+            out: list[dict[str, Any]] = []
+            for e in raw_entries:
+                pseg = e["pseg"]
+                in_pool = e["pinned"] if selected_ids else (
+                    (active_season == "All" or e["season"] == active_season) and bool(pseg.get("on", True))
+                )
+                out.append(
+                    {
+                        "id": e["pid"],
+                        "name": e["name"],
+                        "season": e["season"],
+                        "sig": e["sig"],
+                        "source_ids": [e["pid"]],
+                        "source_names": [e["name"]],
+                        "dupe_count": 1,
+                        "on": bool(pseg.get("on", True)),
+                        "bri": int(pseg.get("bri", 255)),
+                        "fx": int(pseg.get("fx", 0)),
+                        "fx_name": pseg.get("fx_name", ""),
+                        "pal": int(pseg.get("pal", 0)),
+                        "pal_name": pseg.get("pal_name", ""),
+                        "sx": int(pseg.get("sx", 128)),
+                        "ix": int(pseg.get("ix", 128)),
+                        "col": pseg.get("col", [[0, 0, 0]]),
+                        "pinned": e["pinned"],
+                        "in_pool": in_pool,
+                        "is_last": rt.get("last_preset_id") == e["pid"],
+                    }
+                )
+            return out
+
+        # Dedupe by (season bucket when viewing all? No — dedupe identical effects across the visible set)
+        groups: dict[str, dict[str, Any]] = {}
+        order: list[str] = []
+        for e in raw_entries:
+            sig = e["sig"]
+            pseg = e["pseg"]
+            if sig not in groups:
+                groups[sig] = {
+                    "id": e["pid"],
+                    "name": e["name"],
+                    "season": e["season"],
+                    "sig": sig,
+                    "source_ids": [],
+                    "source_names": [],
+                    "seasons": [],
+                    "on": bool(pseg.get("on", True)),
+                    "bri": int(pseg.get("bri", 255)),
+                    "fx": int(pseg.get("fx", 0)),
+                    "fx_name": pseg.get("fx_name", ""),
+                    "pal": int(pseg.get("pal", 0)),
+                    "pal_name": pseg.get("pal_name", ""),
+                    "sx": int(pseg.get("sx", 128)),
+                    "ix": int(pseg.get("ix", 128)),
+                    "col": pseg.get("col", [[0, 0, 0]]),
+                    "pinned": False,
+                    "in_season": False,
+                }
+                order.append(sig)
+            g = groups[sig]
+            g["source_ids"].append(e["pid"])
+            g["source_names"].append(e["name"])
+            if e["season"] not in g["seasons"]:
+                g["seasons"].append(e["season"])
+            if e["pinned"]:
+                g["pinned"] = True
+                g["id"] = e["pid"]
+            if active_season == "All" or e["season"] == active_season:
+                g["in_season"] = True
+
+        out = []
+        for sig in order:
+            g = groups[sig]
+            g["dupe_count"] = len(g["source_ids"])
+            g["in_pool"] = g["pinned"] if selected_ids else (g["in_season"] and g["on"])
+            g["is_last"] = (rt.get("last_sig") == sig) or (rt.get("last_preset_id") in g["source_ids"])
+            if len(g["seasons"]) > 1:
+                g["season"] = "Multi"
+            g.pop("seasons", None)
+            g.pop("in_season", None)
+            out.append(g)
+        return out
+
+    def get_candidate_items(self, device_id: str, seg_id: int) -> list[dict[str, Any]]:
+        """Return active rotation pool items (either Saved Looks or Live Preset looks)."""
+        key = self._seg_key(device_id, seg_id)
+        seg_cfg = self.config["segments"].get(key, {})
+        active_season = self.config.get("active_season", "All")
+
+        if seg_cfg.get("use_saved_looks"):
+            saved = self.config.get("looks", {}).get(key, [])
+            items: list[dict[str, Any]] = []
+            for lk in saved:
+                if not lk.get("enabled", True):
                     continue
-            else:
-                if active_season != "All" and preset["season"] != active_season:
+                if active_season != "All" and lk.get("season") not in (active_season, "All", "Multi"):
                     continue
-                if not pseg.get("on", True):
-                    continue
-            candidates.append(preset)
-        return candidates
+                items.append({"kind": "look", "id": lk["id"], "name": lk["name"], "sig": lk.get("sig", ""), "look": lk})
+            return items
+
+        grouped = self._build_grouped_preset_looks(
+            device_id, seg_id, season=active_season, include_all_seasons=bool(seg_cfg.get("presets"))
+        )
+        return [
+            {"kind": "preset", "id": g["id"], "name": g["name"], "sig": g["sig"], "group": g}
+            for g in grouped
+            if g["in_pool"]
+        ]
 
     async def sync_device(self, device_id: str) -> dict[str, Any]:
         dev = self._get_device(device_id)
@@ -174,13 +342,13 @@ class MixerEngine:
                 if key not in self.config["segments"]:
                     self._ensure_segment_config(device_id, seg)
                     changed = True
-                self.runtime.setdefault(
-                    key,
-                    {"last_preset_id": None, "last_preset_name": None, "next_change_at": None, "seq_index": 0},
-                )
+                self._get_rt(key)
             if changed:
                 self.save_config()
-            self._log(f"Synced {dev['name']} ({dev['ip']}): {len(snap['live_segments'])} segments, {len(snap['presets'])} presets")
+            self._log(
+                f"Synced {dev['name']} ({dev['ip']}): "
+                f"{len(snap['live_segments'])} segments, {len(snap['presets'])} presets"
+            )
             return snap
         except Exception as exc:
             self.errors[device_id] = str(exc)
@@ -193,7 +361,9 @@ class MixerEngine:
             await asyncio.gather(*tasks, return_exceptions=True)
         return self.get_status()
 
-    def add_or_update_device(self, name: str, ip: str, device_id: str | None = None, enabled: bool = True) -> dict[str, Any]:
+    def add_or_update_device(
+        self, name: str, ip: str, device_id: str | None = None, enabled: bool = True
+    ) -> dict[str, Any]:
         did = device_id or _slugify(name)
         existing = self._get_device(did)
         if existing:
@@ -212,28 +382,14 @@ class MixerEngine:
         self.snapshots.pop(device_id, None)
         self.errors.pop(device_id, None)
         self.last_sync.pop(device_id, None)
-        for k in [k for k in self.config["segments"] if k.startswith(f"{device_id}:")]:
-            self.config["segments"].pop(k, None)
-        for k in [k for k in self.runtime if k.startswith(f"{device_id}:")]:
-            self.runtime.pop(k, None)
+        for store in (self.config["segments"], self.config.get("looks", {}), self.runtime):
+            for k in [k for k in store if k.startswith(f"{device_id}:")]:
+                store.pop(k, None)
         self.save_config()
 
     def update_segment_config(self, device_id: str, seg_id: int, updates: dict[str, Any]) -> dict[str, Any]:
         key = self._seg_key(device_id, seg_id)
-        cfg = self.config["segments"].setdefault(
-            key,
-            {
-                "enabled": False,
-                "locked": False,
-                "mode": "shuffle",
-                "min_seconds": 15,
-                "max_seconds": 45,
-                "transition_ds": 7,
-                "keep_brightness": True,
-                "presets": [],
-                "source_segment_id": None,
-            },
-        )
+        cfg = self.config["segments"].setdefault(key, _default_segment_cfg())
         allowed = {
             "enabled",
             "locked",
@@ -242,6 +398,8 @@ class MixerEngine:
             "max_seconds",
             "transition_ds",
             "keep_brightness",
+            "dedupe",
+            "use_saved_looks",
             "presets",
             "source_segment_id",
         }
@@ -259,17 +417,169 @@ class MixerEngine:
             self._wake_event.set()
         return cfg
 
+    # ---------- Look Library ----------
+
+    def capture_looks(
+        self,
+        device_id: str,
+        seg_id: int,
+        season: str | None = None,
+        include_off: bool = False,
+        switch_to_saved: bool = True,
+    ) -> dict[str, Any]:
+        """Capture unique segment looks from WLED presets into persistent Look Library."""
+        snap = self.snapshots.get(device_id)
+        if not snap:
+            raise KeyError(f"Device not synced: {device_id}")
+        key = self._seg_key(device_id, seg_id)
+        seg_cfg = self.config["segments"].setdefault(key, _default_segment_cfg())
+        active_season = season or self.config.get("active_season", "All")
+        src_sid = str(
+            seg_cfg["source_segment_id"]
+            if seg_cfg.get("source_segment_id") is not None
+            else seg_id
+        )
+
+        library: list[dict[str, Any]] = self.config.setdefault("looks", {}).setdefault(key, [])
+        by_sig = {lk.get("sig"): lk for lk in library if lk.get("sig")}
+
+        added = 0
+        merged = 0
+        for pid, preset in snap["presets"].items():
+            if preset["season"] == "System":
+                continue
+            if active_season != "All" and preset["season"] != active_season:
+                continue
+            pseg = preset["segments"].get(src_sid)
+            if not pseg:
+                continue
+            if not include_off and not pseg.get("on", True):
+                continue
+            sig = _sig_for_pseg(pseg)
+            if sig in by_sig:
+                existing = by_sig[sig]
+                if preset["name"] not in existing.setdefault("sources", []):
+                    existing["sources"].append(preset["name"])
+                    merged += 1
+                continue
+            look = {
+                "id": f"lk_{sig}_{int(time.time() * 1000) % 100000}",
+                "sig": sig,
+                "name": _auto_look_name(pseg),
+                "season": preset["season"],
+                "enabled": True,
+                "on": bool(pseg.get("on", True)),
+                "bri": int(pseg.get("bri", 255)),
+                "fx": int(pseg.get("fx", 0)),
+                "fx_name": pseg.get("fx_name", ""),
+                "pal": int(pseg.get("pal", 0)),
+                "pal_name": pseg.get("pal_name", ""),
+                "sx": int(pseg.get("sx", 128)),
+                "ix": int(pseg.get("ix", 128)),
+                "col": pseg.get("col", [[0, 0, 0]]),
+                "raw": dict(pseg.get("raw", {})),
+                "sources": [preset["name"]],
+            }
+            library.append(look)
+            by_sig[sig] = look
+            added += 1
+
+        if switch_to_saved and library:
+            seg_cfg["use_saved_looks"] = True
+        self.save_config()
+        seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
+        self._log(f"Captured looks for {seg_name}: +{added} new, {merged} merged ({len(library)} total)")
+        return {"added": added, "merged": merged, "total": len(library)}
+
+    def update_look(self, device_id: str, seg_id: int, look_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+        key = self._seg_key(device_id, seg_id)
+        library = self.config.get("looks", {}).get(key, [])
+        for lk in library:
+            if lk["id"] == look_id:
+                if "name" in updates and str(updates["name"]).strip():
+                    lk["name"] = str(updates["name"]).strip()
+                if "enabled" in updates:
+                    lk["enabled"] = bool(updates["enabled"])
+                if "season" in updates and str(updates["season"]).strip():
+                    lk["season"] = str(updates["season"]).strip()
+                self.save_config()
+                return lk
+        raise KeyError(f"Look '{look_id}' not found")
+
+    def delete_look(self, device_id: str, seg_id: int, look_id: str) -> None:
+        key = self._seg_key(device_id, seg_id)
+        library = self.config.get("looks", {}).get(key, [])
+        self.config.setdefault("looks", {})[key] = [lk for lk in library if lk["id"] != look_id]
+        self.save_config()
+
+    async def apply_saved_look(
+        self,
+        device_id: str,
+        seg_id: int,
+        look_id: str,
+        keep_brightness: bool | None = None,
+        transition_ds: int | None = None,
+    ) -> dict[str, Any]:
+        dev = self._get_device(device_id)
+        snap = self.snapshots.get(device_id)
+        if not dev or not snap:
+            raise KeyError(f"Device not synced: {device_id}")
+        key = self._seg_key(device_id, seg_id)
+        library = self.config.get("looks", {}).get(key, [])
+        look = next((lk for lk in library if lk["id"] == look_id), None)
+        if not look:
+            raise KeyError(f"Look '{look_id}' not found")
+
+        seg_cfg = self.config["segments"].get(key, {})
+        keep_bri = bool(seg_cfg.get("keep_brightness", True) if keep_brightness is None else keep_brightness)
+        tr_ds = int(seg_cfg.get("transition_ds", 7) if transition_ds is None else transition_ds)
+        patch = build_segment_patch(seg_id, look, keep_brightness=keep_bri, turn_on=True)
+
+        async with self._get_lock(device_id):
+            resp = await post_segment_patch(
+                dev["ip"],
+                patch,
+                transition_ds=tr_ds,
+                ensure_power_on=not snap.get("on", True),
+            )
+
+        self._update_cached_live(snap, seg_id, look, keep_bri)
+        rt = self._get_rt(key)
+        rt["last_id"] = look["id"]
+        rt["last_sig"] = look.get("sig")
+        rt["last_label"] = look["name"]
+        rt["last_preset_id"] = None
+        rt["last_preset_name"] = look["name"]
+        seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
+        self._log(f"{dev['name']} / {seg_name} -> {look['name']} (saved look)")
+        return {"success": bool(resp.get("success", True)), "preset": look["name"], "effect": look["fx_name"], "patch": patch}
+
+    # ---------- Scheduling & Applying ----------
+
+    def _update_cached_live(self, snap: dict[str, Any], seg_id: int, pseg: dict[str, Any], keep_bri: bool) -> None:
+        for live in snap["live_segments"]:
+            if live["id"] == seg_id:
+                live["on"] = True
+                live["fx"] = pseg["fx"]
+                live["fx_name"] = pseg["fx_name"]
+                live["pal"] = pseg["pal"]
+                live["pal_name"] = pseg["pal_name"]
+                live["sx"] = pseg["sx"]
+                live["ix"] = pseg["ix"]
+                live["col"] = pseg["col"]
+                if not keep_bri and "bri" in pseg:
+                    live["bri"] = pseg["bri"]
+                break
+        snap["on"] = True
+        snap["pl"] = -1
+
     def _pick_delay(self, seg_cfg: dict[str, Any]) -> float:
         lo = float(seg_cfg.get("min_seconds", 15))
         hi = float(seg_cfg.get("max_seconds", 45))
         return random.uniform(lo, max(lo, hi))
 
     def _schedule_segment(self, device_id: str, seg_id: int, delay_seconds: float) -> None:
-        key = self._seg_key(device_id, seg_id)
-        rt = self.runtime.setdefault(
-            key,
-            {"last_preset_id": None, "last_preset_name": None, "next_change_at": None, "seq_index": 0},
-        )
+        rt = self._get_rt(self._seg_key(device_id, seg_id))
         rt["next_change_at"] = time.time() + delay_seconds
 
     async def apply_preset_to_segment(
@@ -318,27 +628,11 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        # Update cached snapshot for UI responsiveness
-        for live in snap["live_segments"]:
-            if live["id"] == seg_id:
-                live["on"] = True
-                live["fx"] = pseg["fx"]
-                live["fx_name"] = pseg["fx_name"]
-                live["pal"] = pseg["pal"]
-                live["pal_name"] = pseg["pal_name"]
-                live["sx"] = pseg["sx"]
-                live["ix"] = pseg["ix"]
-                live["col"] = pseg["col"]
-                if not keep_bri:
-                    live["bri"] = pseg["bri"]
-                break
-        snap["on"] = True
-        snap["pl"] = -1
-
-        rt = self.runtime.setdefault(
-            key,
-            {"last_preset_id": None, "last_preset_name": None, "next_change_at": None, "seq_index": 0},
-        )
+        self._update_cached_live(snap, seg_id, pseg, keep_bri)
+        rt = self._get_rt(key)
+        rt["last_id"] = preset["id"]
+        rt["last_sig"] = _sig_for_pseg(pseg)
+        rt["last_label"] = preset["name"]
         rt["last_preset_id"] = preset["id"]
         rt["last_preset_name"] = preset["name"]
         seg_name = next((s["name"] for s in snap["live_segments"] if s["id"] == seg_id), f"Seg {seg_id}")
@@ -348,27 +642,57 @@ class MixerEngine:
     async def step_segment(self, device_id: str, seg_id: int) -> dict[str, Any] | None:
         key = self._seg_key(device_id, seg_id)
         seg_cfg = self.config["segments"].get(key, {})
-        candidates = self.get_candidate_presets(device_id, seg_id)
+        candidates = self.get_candidate_items(device_id, seg_id)
         if not candidates:
             return None
 
-        rt = self.runtime.setdefault(
-            key,
-            {"last_preset_id": None, "last_preset_name": None, "next_change_at": None, "seq_index": 0},
-        )
+        rt = self._get_rt(key)
         if seg_cfg.get("mode", "shuffle") == "sequential":
             idx = int(rt.get("seq_index", 0)) % len(candidates)
             choice = candidates[idx]
             rt["seq_index"] = (idx + 1) % len(candidates)
         else:
-            last_id = rt.get("last_preset_id")
-            pool = [p for p in candidates if p["id"] != last_id] if len(candidates) > 1 else candidates
-            choice = random.choice(pool)
+            last_sig = rt.get("last_sig")
+            last_id = rt.get("last_id")
+            pool = (
+                [c for c in candidates if c.get("sig") != last_sig and c["id"] != last_id]
+                if len(candidates) > 1
+                else candidates
+            )
+            choice = random.choice(pool or candidates)
 
-        result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"])
+        if choice["kind"] == "look":
+            result = await self.apply_saved_look(device_id, seg_id, choice["id"])
+        else:
+            result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"])
+
         if self.config.get("running"):
             self._schedule_segment(device_id, seg_id, self._pick_delay(seg_cfg))
         return result
+
+    async def solo_segment(self, device_id: str, seg_id: int, step_immediately: bool = True) -> None:
+        """Disable cycling on all other segments and start cycling only (device_id, seg_id)."""
+        target_key = self._seg_key(device_id, seg_id)
+        for dev in self.config["devices"]:
+            snap = self.snapshots.get(dev["id"])
+            if not snap:
+                continue
+            for seg in snap["live_segments"]:
+                cfg = self._ensure_segment_config(dev["id"], seg)
+                k = self._seg_key(dev["id"], seg["id"])
+                if k == target_key:
+                    cfg["enabled"] = True
+                    cfg["locked"] = False
+                else:
+                    cfg["enabled"] = False
+                    self._get_rt(k)["next_change_at"] = None
+        self.config["running"] = True
+        self.save_config()
+        rt = self._get_rt(target_key)
+        cfg = self.config["segments"].get(target_key, _default_segment_cfg(True))
+        rt["next_change_at"] = time.time() + (0.0 if step_immediately else self._pick_delay(cfg))
+        self._log(f"Solo cycling {device_id} segment #{seg_id}")
+        self._wake_event.set()
 
     async def shuffle_all(self) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
@@ -416,7 +740,7 @@ class MixerEngine:
                 cfg = self._ensure_segment_config(dev["id"], seg)
                 if cfg.get("enabled") and not cfg.get("locked"):
                     delay = 0.0 if step_immediately else self._pick_delay(cfg)
-                    self.runtime.setdefault(self._seg_key(dev["id"], seg["id"]), {})["next_change_at"] = now + delay
+                    self._get_rt(self._seg_key(dev["id"], seg["id"]))["next_change_at"] = now + delay
         self._wake_event.set()
 
     async def stop(self, turn_off: bool = False) -> None:
@@ -479,10 +803,7 @@ class MixerEngine:
                     cfg = self._ensure_segment_config(dev["id"], seg)
                     if not cfg.get("enabled") or cfg.get("locked"):
                         continue
-                    rt = self.runtime.setdefault(
-                        key,
-                        {"last_preset_id": None, "last_preset_name": None, "next_change_at": None, "seq_index": 0},
-                    )
+                    rt = self._get_rt(key)
                     due = rt.get("next_change_at")
                     if due is None:
                         due = now + self._pick_delay(cfg)
@@ -529,39 +850,33 @@ class MixerEngine:
                     sid = seg["id"]
                     key = self._seg_key(did, sid)
                     cfg = self._ensure_segment_config(did, seg)
-                    rt = self.runtime.get(key, {})
-                    candidates = self.get_candidate_presets(did, sid)
-                    candidate_ids = {c["id"] for c in candidates}
-                    pinned_ids = {str(x) for x in cfg.get("presets", [])}
-                    src_sid = str(
-                        cfg["source_segment_id"]
-                        if cfg.get("source_segment_id") is not None
-                        else sid
+                    rt = self._get_rt(key)
+                    candidates = self.get_candidate_items(did, sid)
+                    preset_looks = self._build_grouped_preset_looks(
+                        did, sid, include_all_seasons=True
                     )
-                    preset_looks: list[dict[str, Any]] = []
-                    for pid, p in snap["presets"].items():
-                        if p["season"] == "System":
-                            continue
-                        pseg = p["segments"].get(src_sid)
-                        if not pseg:
-                            continue
-                        preset_looks.append(
+                    saved_looks = []
+                    for lk in self.config.get("looks", {}).get(key, []):
+                        saved_looks.append(
                             {
-                                "id": pid,
-                                "name": p["name"],
-                                "season": p["season"],
-                                "on": bool(pseg.get("on", True)),
-                                "bri": int(pseg.get("bri", 255)),
-                                "fx": int(pseg.get("fx", 0)),
-                                "fx_name": pseg.get("fx_name", ""),
-                                "pal": int(pseg.get("pal", 0)),
-                                "pal_name": pseg.get("pal_name", ""),
-                                "sx": int(pseg.get("sx", 128)),
-                                "ix": int(pseg.get("ix", 128)),
-                                "col": pseg.get("col", [[0, 0, 0]]),
-                                "pinned": pid in pinned_ids or p["name"] in pinned_ids,
-                                "in_pool": pid in candidate_ids,
-                                "is_last": rt.get("last_preset_id") == pid,
+                                "id": lk["id"],
+                                "name": lk["name"],
+                                "season": lk.get("season", "All"),
+                                "sig": lk.get("sig", ""),
+                                "enabled": bool(lk.get("enabled", True)),
+                                "on": bool(lk.get("on", True)),
+                                "bri": int(lk.get("bri", 255)),
+                                "fx": int(lk.get("fx", 0)),
+                                "fx_name": lk.get("fx_name", ""),
+                                "pal": int(lk.get("pal", 0)),
+                                "pal_name": lk.get("pal_name", ""),
+                                "sx": int(lk.get("sx", 128)),
+                                "ix": int(lk.get("ix", 128)),
+                                "col": lk.get("col", [[0, 0, 0]]),
+                                "sources": lk.get("sources", []),
+                                "is_last": rt.get("last_id") == lk["id"] or (
+                                    rt.get("last_sig") is not None and rt.get("last_sig") == lk.get("sig")
+                                ),
                             }
                         )
                     segs_out.append(
@@ -572,6 +887,7 @@ class MixerEngine:
                             "candidate_count": len(candidates),
                             "candidate_names": [c["name"] for c in candidates],
                             "preset_looks": preset_looks,
+                            "saved_looks": saved_looks,
                         }
                     )
 
