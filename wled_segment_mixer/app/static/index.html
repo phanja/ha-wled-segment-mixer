@@ -275,6 +275,10 @@
         </div>
         <div id="lookPoolChips" class="row"></div>
         <div class="row">
+          <button type="button" id="lookAddDefaultBtn" class="secondary tiny">+ Add Default Color</button>
+          <span class="seg-meta">Adds the Default Palette / C1–C3 above so you can set its <code>@ bri</code></span>
+        </div>
+        <div class="row">
           <select id="lookPalAdd" class="small" style="flex: 1;"></select>
           <input type="number" id="lookPalBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
           <button type="button" id="lookPalAddBtn" class="secondary tiny">+ Palette</button>
@@ -321,6 +325,9 @@
           <span class="seg-meta" id="cpHint">Empty = keeps its own color</span>
         </div>
         <div id="cpChips" class="row"></div>
+        <div class="row">
+          <button type="button" id="cpAddDefaultBtn" class="secondary tiny">+ Add Default Color</button>
+        </div>
         <div class="row">
           <select id="cpPalAdd" class="small" style="flex: 1;"></select>
           <input type="number" id="cpPalBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
@@ -502,6 +509,27 @@
         bri: null,
         swatches: sw,
       };
+    }
+
+    function currentLookDefaultEntry() {
+      if (!editingLook) return null;
+      const dev = editingLook.dev;
+      const palId = Number(document.getElementById("editLookPal").value);
+      const palObj = (dev?.palettes || []).find((p) => p.id === palId);
+      const col = [0, 1, 2].map((i) => editColEnabled[i] ? hexToRgb(document.getElementById(`editCol${i}`).value) : [0, 0, 0]);
+      return buildDefaultPoolEntry({
+        pal: palId,
+        pal_name: palObj ? palObj.name : `Pal ${palId}`,
+        col,
+        swatches: (palId >= 6 || palId === 1) && palObj ? palObj.swatches : col.filter(isNonBlack),
+      }, dev);
+    }
+
+    function ensureDefaultInPool(pool, defaultEntry) {
+      if (!defaultEntry) return false;
+      if (pool.some((x) => x.id === defaultEntry.id)) return false;
+      pool.unshift({ ...defaultEntry });
+      return true;
     }
 
     function ensureMainColorSeeded(pool, defaultEntry) {
@@ -1123,9 +1151,17 @@
         updateSlotUi(idx);
       });
     });
+    document.getElementById("lookAddDefaultBtn").addEventListener("click", () => {
+      if (!editingLook) return;
+      const def = currentLookDefaultEntry();
+      if (!ensureDefaultInPool(editLookPool, def)) {
+        setToast("Default color is already in this pool");
+      }
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool", "data-bri-look-pool");
+    });
     document.getElementById("lookPalAddBtn").addEventListener("click", () => {
       if (!editingLook) return;
-      ensureMainColorSeeded(editLookPool, editingLook.defaultEntry);
+      ensureMainColorSeeded(editLookPool, currentLookDefaultEntry());
       const palId = Number(document.getElementById("lookPalAdd").value);
       const bri = parseOptBri(document.getElementById("lookPalBri").value);
       const palObj = (editingLook.dev.palettes || []).find((p) => p.id === palId);
@@ -1144,7 +1180,7 @@
     });
     document.getElementById("lookColAddBtn").addEventListener("click", () => {
       if (!editingLook) return;
-      ensureMainColorSeeded(editLookPool, editingLook.defaultEntry);
+      ensureMainColorSeeded(editLookPool, currentLookDefaultEntry());
       const hex = document.getElementById("lookColAdd").value;
       const rgb = hexToRgb(hex);
       const bri = parseOptBri(document.getElementById("lookColBri").value);
@@ -1250,6 +1286,13 @@
     document.getElementById("cancelCpBtn").addEventListener("click", closeColorPoolModal);
     document.getElementById("colorPoolModal").addEventListener("click", (e) => {
       if (e.target.id === "colorPoolModal") closeColorPoolModal();
+    });
+    document.getElementById("cpAddDefaultBtn").addEventListener("click", () => {
+      if (!editingCp) return;
+      if (!ensureDefaultInPool(cpDraftPool, editingCp.defaultEntry)) {
+        setToast("Default color is already in this pool");
+      }
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool", "data-bri-cp-pool");
     });
     document.getElementById("cpPalAddBtn").addEventListener("click", () => {
       if (!editingCp) return;
