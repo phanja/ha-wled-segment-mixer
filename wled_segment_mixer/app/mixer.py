@@ -531,6 +531,39 @@ class MixerEngine:
                     cfg = self._ensure_segment_config(did, seg)
                     rt = self.runtime.get(key, {})
                     candidates = self.get_candidate_presets(did, sid)
+                    candidate_ids = {c["id"] for c in candidates}
+                    pinned_ids = {str(x) for x in cfg.get("presets", [])}
+                    src_sid = str(
+                        cfg["source_segment_id"]
+                        if cfg.get("source_segment_id") is not None
+                        else sid
+                    )
+                    preset_looks: list[dict[str, Any]] = []
+                    for pid, p in snap["presets"].items():
+                        if p["season"] == "System":
+                            continue
+                        pseg = p["segments"].get(src_sid)
+                        if not pseg:
+                            continue
+                        preset_looks.append(
+                            {
+                                "id": pid,
+                                "name": p["name"],
+                                "season": p["season"],
+                                "on": bool(pseg.get("on", True)),
+                                "bri": int(pseg.get("bri", 255)),
+                                "fx": int(pseg.get("fx", 0)),
+                                "fx_name": pseg.get("fx_name", ""),
+                                "pal": int(pseg.get("pal", 0)),
+                                "pal_name": pseg.get("pal_name", ""),
+                                "sx": int(pseg.get("sx", 128)),
+                                "ix": int(pseg.get("ix", 128)),
+                                "col": pseg.get("col", [[0, 0, 0]]),
+                                "pinned": pid in pinned_ids or p["name"] in pinned_ids,
+                                "in_pool": pid in candidate_ids,
+                                "is_last": rt.get("last_preset_id") == pid,
+                            }
+                        )
                     segs_out.append(
                         {
                             "live": seg,
@@ -538,6 +571,7 @@ class MixerEngine:
                             "runtime": rt,
                             "candidate_count": len(candidates),
                             "candidate_names": [c["name"] for c in candidates],
+                            "preset_looks": preset_looks,
                         }
                     )
 

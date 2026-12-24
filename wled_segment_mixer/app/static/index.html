@@ -87,24 +87,36 @@
     .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; margin-right: 4px; }
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.85rem; }
     .controls label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
-    .preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      font-size: 0.78rem;
-      background: #12161c;
-      color: var(--muted);
-      cursor: pointer;
-      user-select: none;
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 8px;
+      margin-top: 2px;
     }
-    .chip.selected { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); color: var(--text); }
+    .pcard {
+      background: #10141a;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: grid;
+      gap: 4px;
+      transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    }
+    .pcard.in-pool { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.08); }
+    .pcard.pinned { border-color: var(--accent); background: rgba(59, 130, 246, 0.16); }
+    .pcard.is-last { box-shadow: 0 0 0 1px var(--green) inset; }
+    .pcard.is-off { opacity: 0.5; }
+    .pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .pcard-name { font-size: 0.8rem; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pcard-fx { font-size: 0.82rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pcard-sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pcard-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 2px; }
+    .pcard-toggle { font-size: 0.72rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .pcard-toggle input { width: 14px; height: 14px; margin: 0; }
+    .btn-play { padding: 2px 8px; font-size: 0.72rem; border-radius: 6px; }
+    .preset-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid rgba(44, 52, 64, 0.65); padding-top: 8px; }
     .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--muted); max-height: 150px; overflow-y: auto; display: grid; gap: 3px; }
     .log .error { color: var(--red); }
-    details summary { cursor: pointer; font-size: 0.84rem; color: var(--muted); }
     .status-toast { font-size: 0.85rem; color: var(--muted); min-height: 18px; }
   </style>
 </head>
@@ -147,6 +159,7 @@
   <script>
     let state = null;
     const toast = document.getElementById("toast");
+    const showAllSeasons = new Set();
 
     function setToast(msg) {
       toast.textContent = msg || "";
@@ -217,9 +230,6 @@
           ? `<span class="badge warn">WLED playlist ${dev.pl} active (stops on first write)</span>`
           : "";
         const err = dev.error ? `<div class="sub" style="color: var(--red); margin-top: 6px;">${esc(dev.error)}</div>` : "";
-        const seasonPresets = (dev.presets || []).filter((p) =>
-          state.active_season === "All" || p.season === state.active_season
-        );
 
         const segRows = (dev.segments || []).map((entry) => {
           const live = entry.live;
@@ -227,14 +237,38 @@
           const rt = entry.runtime || {};
           const selected = new Set((cfg.presets || []).map(String));
           const dueIn = rt.next_change_at ? Math.max(0, Math.round(rt.next_change_at - Date.now() / 1000)) : null;
+          const segKey = `${dev.id}:${live.id}`;
+          const showingAll = showAllSeasons.has(segKey) || state.active_season === "All";
+          const allLooks = entry.preset_looks || [];
+          const visibleLooks = showingAll
+            ? allLooks
+            : allLooks.filter((p) => p.season === state.active_season);
 
-          const quickOptions = (dev.presets || []).map((p) =>
-            `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.season)})</option>`
-          ).join("");
-
-          const chips = seasonPresets.map((p) => {
-            const isSel = selected.has(p.id) || selected.has(p.name);
-            return `<span class="chip ${isSel ? "selected" : ""}" data-action="toggle-preset" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}">${esc(p.name)}</span>`;
+          const cards = visibleLooks.map((p) => {
+            const cls = [
+              "pcard",
+              p.in_pool ? "in-pool" : "",
+              p.pinned ? "pinned" : "",
+              p.is_last ? "is-last" : "",
+              !p.on ? "is-off" : "",
+            ].filter(Boolean).join(" ");
+            return `
+              <div class="${cls}">
+                <div class="pcard-top">
+                  <span class="pcard-name">${esc(p.name)}</span>
+                  <span class="badge" style="padding: 1px 6px; font-size: 0.68rem;">${esc(p.season)}</span>
+                </div>
+                <div class="pcard-fx" title="${esc(p.fx_name)}">${rgbDot(p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
+                <div class="pcard-sub" title="${esc(p.pal_name)}">spd ${p.sx} · int ${p.ix} · ${esc(p.pal_name)}</div>
+                <div class="pcard-actions">
+                  <label class="pcard-toggle">
+                    <input type="checkbox" ${p.pinned ? "checked" : ""} data-action="toggle-preset" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}" />
+                    ${p.pinned ? "Pinned" : (p.in_pool ? "Auto" : "Pin")}
+                  </label>
+                  <button class="secondary btn-play" data-action="apply-preset-card" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}">Apply</button>
+                </div>
+              </div>
+            `;
           }).join("");
 
           return `
@@ -249,8 +283,6 @@
                   </div>
                 </div>
                 <div class="row">
-                  <select class="small" id="apply-${esc(dev.id)}-${live.id}">${quickOptions}</select>
-                  <button class="secondary small" data-action="apply-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Apply</button>
                   <button class="secondary small" data-action="next-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Next</button>
                 </div>
               </div>
@@ -267,13 +299,16 @@
                 <label>Min s <input type="number" min="2" max="3600" value="${cfg.min_seconds}" data-action="cfg" data-field="min_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
                 <label>Max s <input type="number" min="2" max="3600" value="${cfg.max_seconds}" data-action="cfg" data-field="max_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
                 <label>Fade ds <input type="number" min="0" max="255" value="${cfg.transition_ds}" data-action="cfg" data-field="transition_ds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
-                <span class="seg-meta">${entry.candidate_count} preset${entry.candidate_count === 1 ? "" : "s"} in pool${selected.size === 0 ? " (auto)" : ""}</span>
+                <span class="seg-meta">${entry.candidate_count} preset${entry.candidate_count === 1 ? "" : "s"} in pool${selected.size === 0 ? " (auto)" : " (pinned)"}</span>
               </div>
-              <details>
-                <summary>Choose specific presets (${selected.size === 0 ? "auto: all " + esc(state.active_season) : selected.size + " pinned"})</summary>
-                <div class="preset-chips" style="margin-top: 8px;">${chips || '<span class="seg-meta">No presets in active season</span>'}</div>
-                ${selected.size > 0 ? `<button class="secondary small" style="margin-top: 8px;" data-action="clear-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset to Auto</button>` : ""}
-              </details>
+              <div class="preset-toolbar">
+                <span class="seg-meta">Preset effects for <strong>${esc(live.name)}</strong> (${visibleLooks.length} shown${state.active_season !== "All" && !showAllSeasons.has(segKey) ? ` · ${esc(state.active_season)}` : ""})</span>
+                <div class="row">
+                  ${state.active_season !== "All" ? `<button class="secondary small" data-action="toggle-all-seasons" data-dev="${esc(dev.id)}" data-seg="${live.id}">${showAllSeasons.has(segKey) ? `Only ${esc(state.active_season)}` : `Show all (${allLooks.length})`}</button>` : ""}
+                  ${selected.size > 0 ? `<button class="secondary small" data-action="clear-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset to Auto</button>` : ""}
+                </div>
+              </div>
+              <div class="preset-grid">${cards || '<span class="seg-meta">No presets for this segment in the active season.</span>'}</div>
             </div>
           `;
         }).join("");
@@ -369,31 +404,23 @@
           if (!confirm(`Remove ${devId} from WLED Segment Mixer?`)) return;
           state = await api(`api/devices/${encodeURIComponent(devId)}`, { method: "DELETE" });
           render();
-        } else if (action === "apply-one") {
-          const sel = document.getElementById(`apply-${devId}-${segId}`);
+        } else if (action === "apply-preset-card") {
           const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/apply`, {
             method: "POST",
-            body: JSON.stringify({ preset: sel.value }),
+            body: JSON.stringify({ preset: el.dataset.preset }),
           });
           state = res.status;
           setToast(`Applied ${res.result.preset} (${res.result.effect})`);
+          render();
+        } else if (action === "toggle-all-seasons") {
+          const key = `${devId}:${segId}`;
+          if (showAllSeasons.has(key)) showAllSeasons.delete(key);
+          else showAllSeasons.add(key);
           render();
         } else if (action === "next-one") {
           const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/next`, { method: "POST" });
           state = res.status;
           setToast(`Stepped to ${res.result.preset} (${res.result.effect})`);
-          render();
-        } else if (action === "toggle-preset") {
-          const dev = state.devices.find((d) => d.id === devId);
-          const seg = dev.segments.find((s) => s.live.id === segId);
-          const cur = new Set((seg.config.presets || []).map(String));
-          const pid = String(el.dataset.preset);
-          if (cur.has(pid)) cur.delete(pid);
-          else cur.add(pid);
-          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
-            method: "PUT",
-            body: JSON.stringify({ presets: Array.from(cur) }),
-          });
           render();
         } else if (action === "clear-presets") {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
@@ -409,9 +436,27 @@
 
     document.getElementById("devices").addEventListener("change", async (e) => {
       const el = e.target;
-      if (el.dataset.action !== "cfg") return;
       const devId = el.dataset.dev;
       const segId = Number(el.dataset.seg);
+      if (el.dataset.action === "toggle-preset") {
+        try {
+          const dev = state.devices.find((d) => d.id === devId);
+          const seg = dev.segments.find((s) => s.live.id === segId);
+          const cur = new Set((seg.config.presets || []).map(String));
+          const pid = String(el.dataset.preset);
+          if (el.checked) cur.add(pid);
+          else cur.delete(pid);
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ presets: Array.from(cur) }),
+          });
+          render();
+        } catch (err) {
+          setToast(`Error: ${err.message}`);
+        }
+        return;
+      }
+      if (el.dataset.action !== "cfg") return;
       const field = el.dataset.field;
       let val;
       if (el.type === "checkbox") val = el.checked;
