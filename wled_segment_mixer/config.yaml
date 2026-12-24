@@ -1,0 +1,29 @@
+name: "WLED Segment Mixer"
+version: "0.1.0"
+slug: "wled_segment_mixer"
+description: "Independently cycle presets per WLED segment across one or more controllers without overwriting other segments."
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+startup: services
+boot: auto
+init: false
+stdin: true
+ingress: true
+ingress_port: 8101
+panel_icon: "mdi:string-lights"
+panel_title: "WLED Mixer"
+host_network: true
+options:
+  default_season: "All"
+  devices: []
+schema:
+  default_season: str
+  devices:
+    - id: str
+      name: str
+      ip: str
+      enabled: bool

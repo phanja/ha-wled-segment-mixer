@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WLED Segment Mixer</title>
+  <style>
+    :root {
+      --bg: #111418;
+      --card: #1b2028;
+      --panel: #141920;
+      --border: #2c3440;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; }
+    header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+    h1 { margin: 0 0 4px; font-size: 1.45rem; }
+    h2 { margin: 0; font-size: 1.08rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .space { justify-content: space-between; }
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 7px 11px;
+      background: #12161c;
+      color: var(--text);
+    }
+    input[type="number"] { width: 72px; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    button.secondary { background: #262d38; border-color: var(--border); }
+    button.danger { background: var(--red); border-color: var(--red); }
+    button.success { background: var(--green); border-color: var(--green); color: #09130c; }
+    button.small { padding: 4px 9px; font-size: 0.82rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: #262d38;
+      color: var(--muted);
+    }
+    .badge.on { background: rgba(34, 197, 94, 0.18); color: var(--green); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+    .badge.off { background: rgba(239, 68, 68, 0.16); color: var(--red); }
+    .seg-list { display: grid; gap: 10px; margin-top: 12px; }
+    .seg {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .seg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .seg-meta { color: var(--muted); font-size: 0.82rem; }
+    .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.25); vertical-align: middle; margin-right: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.85rem; }
+    .controls label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+    .preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      background: #12161c;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.selected { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); color: var(--text); }
+    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--muted); max-height: 150px; overflow-y: auto; display: grid; gap: 3px; }
+    .log .error { color: var(--red); }
+    details summary { cursor: pointer; font-size: 0.84rem; color: var(--muted); }
+    .status-toast { font-size: 0.85rem; color: var(--muted); min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>WLED Segment Mixer</h1>
+        <p class="sub">Independently cycle WLED presets per segment across any local controllers without overwriting other segments.</p>
+      </div>
+      <div class="row">
+        <span id="runBadge" class="badge">Stopped</span>
+        <select id="seasonSelect" title="Active season"></select>
+        <button id="startBtn" class="success">Start</button>
+        <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="stopOffBtn" class="danger">Stop &amp; Off</button>
+        <button id="shuffleBtn" class="secondary">Shuffle Now</button>
+        <button id="syncBtn" class="secondary">Sync Presets</button>
+      </div>
+    </header>
+
+    <div id="toast" class="status-toast"></div>
+    <div id="devices"></div>
+
+    <div class="card">
+      <h2 style="margin-bottom: 10px;">Add WLED Controller</h2>
+      <form id="addDeviceForm" class="row">
+        <input id="devName" placeholder="Name (e.g. Patio Strip)" required />
+        <input id="devIp" placeholder="IP (e.g. 192.168.1.50)" required />
+        <button type="submit" class="secondary">Add &amp; Sync</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-bottom: 8px;">Recent Activity</h2>
+      <div id="activityLog" class="log"></div>
+    </div>
+  </div>
+
+  <script>
+    let state = null;
+    const toast = document.getElementById("toast");
+
+    function setToast(msg) {
+      toast.textContent = msg || "";
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      if (!res.ok) {
+        let detail = res.statusText;
+        try {
+          const body = await res.json();
+          detail = body.detail || JSON.stringify(body);
+        } catch {}
+        throw new Error(detail);
+      }
+      return res.json();
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function rgbDot(col) {
+      const c = (col && col[0]) ? col[0] : [0, 0, 0];
+      return `<span class="swatch" style="background: rgb(${c[0]}, ${c[1]}, ${c[2]})"></span>`;
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return "";
+      return new Date(ts * 1000).toLocaleTimeString();
+    }
+
+    async function loadStatus() {
+      try {
+        state = await api("api/status");
+        render();
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
+    }
+
+    function render() {
+      if (!state) return;
+
+      const runBadge = document.getElementById("runBadge");
+      runBadge.textContent = state.running ? `Running (${state.active_season})` : "Stopped";
+      runBadge.className = "badge " + (state.running ? "on" : "warn");
+
+      const seasonSelect = document.getElementById("seasonSelect");
+      const seasons = state.seasons || ["All", "Xmas", "Halloween", "Fall"];
+      seasonSelect.innerHTML = seasons.map((s) =>
+        `<option value="${esc(s)}" ${s === state.active_season ? "selected" : ""}>${esc(s)}</option>`
+      ).join("");
+
+      const devicesEl = document.getElementById("devices");
+      if (!state.devices.length) {
+        devicesEl.innerHTML = `<div class="card"><div class="sub">No WLED controllers added yet. Use <strong>Add WLED Controller</strong> below to connect one by IP address.</div></div>`;
+      } else devicesEl.innerHTML = state.devices.map((dev) => {
+        const badge = dev.online
+          ? `<span class="badge on">Online · v${esc(dev.version)} · ${dev.led_count} LEDs</span>`
+          : `<span class="badge off">Offline</span>`;
+        const plWarn = dev.pl > 0
+          ? `<span class="badge warn">WLED playlist ${dev.pl} active (stops on first write)</span>`
+          : "";
+        const err = dev.error ? `<div class="sub" style="color: var(--red); margin-top: 6px;">${esc(dev.error)}</div>` : "";
+        const seasonPresets = (dev.presets || []).filter((p) =>
+          state.active_season === "All" || p.season === state.active_season
+        );
+
+        const segRows = (dev.segments || []).map((entry) => {
+          const live = entry.live;
+          const cfg = entry.config;
+          const rt = entry.runtime || {};
+          const selected = new Set((cfg.presets || []).map(String));
+          const dueIn = rt.next_change_at ? Math.max(0, Math.round(rt.next_change_at - Date.now() / 1000)) : null;
+
+          const quickOptions = (dev.presets || []).map((p) =>
+            `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.season)})</option>`
+          ).join("");
+
+          const chips = seasonPresets.map((p) => {
+            const isSel = selected.has(p.id) || selected.has(p.name);
+            return `<span class="chip ${isSel ? "selected" : ""}" data-action="toggle-preset" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-preset="${esc(p.id)}">${esc(p.name)}</span>`;
+          }).join("");
+
+          return `
+            <div class="seg">
+              <div class="seg-head">
+                <div>
+                  <strong>${esc(live.name)}</strong> <span class="seg-meta">#${live.id} · ${live.start}–${live.stop} (${live.len} LEDs)</span>
+                  <div class="seg-meta">
+                    ${rgbDot(live.col)}${esc(live.fx_name)} · bri ${live.bri} · spd ${live.sx} · int ${live.ix} · ${esc(live.pal_name)}
+                    ${rt.last_preset_name ? ` · last: <strong>${esc(rt.last_preset_name)}</strong>` : ""}
+                    ${dueIn !== null && cfg.enabled && !cfg.locked ? ` · next in ${dueIn}s` : ""}
+                  </div>
+                </div>
+                <div class="row">
+                  <select class="small" id="apply-${esc(dev.id)}-${live.id}">${quickOptions}</select>
+                  <button class="secondary small" data-action="apply-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Apply</button>
+                  <button class="secondary small" data-action="next-one" data-dev="${esc(dev.id)}" data-seg="${live.id}">Next</button>
+                </div>
+              </div>
+              <div class="controls">
+                <label><input type="checkbox" ${cfg.enabled ? "checked" : ""} data-action="cfg" data-field="enabled" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Cycle</label>
+                <label><input type="checkbox" ${cfg.locked ? "checked" : ""} data-action="cfg" data-field="locked" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Lock</label>
+                <label><input type="checkbox" ${cfg.keep_brightness ? "checked" : ""} data-action="cfg" data-field="keep_brightness" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep bri</label>
+                <label>Mode
+                  <select data-action="cfg" data-field="mode" data-dev="${esc(dev.id)}" data-seg="${live.id}">
+                    <option value="shuffle" ${cfg.mode === "shuffle" ? "selected" : ""}>Shuffle</option>
+                    <option value="sequential" ${cfg.mode === "sequential" ? "selected" : ""}>Sequential</option>
+                  </select>
+                </label>
+                <label>Min s <input type="number" min="2" max="3600" value="${cfg.min_seconds}" data-action="cfg" data-field="min_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
+                <label>Max s <input type="number" min="2" max="3600" value="${cfg.max_seconds}" data-action="cfg" data-field="max_seconds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
+                <label>Fade ds <input type="number" min="0" max="255" value="${cfg.transition_ds}" data-action="cfg" data-field="transition_ds" data-dev="${esc(dev.id)}" data-seg="${live.id}" /></label>
+                <span class="seg-meta">${entry.candidate_count} preset${entry.candidate_count === 1 ? "" : "s"} in pool${selected.size === 0 ? " (auto)" : ""}</span>
+              </div>
+              <details>
+                <summary>Choose specific presets (${selected.size === 0 ? "auto: all " + esc(state.active_season) : selected.size + " pinned"})</summary>
+                <div class="preset-chips" style="margin-top: 8px;">${chips || '<span class="seg-meta">No presets in active season</span>'}</div>
+                ${selected.size > 0 ? `<button class="secondary small" style="margin-top: 8px;" data-action="clear-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset to Auto</button>` : ""}
+              </details>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="row space">
+              <div class="row">
+                <h2>${esc(dev.name)}</h2>
+                <span class="seg-meta">${esc(dev.ip)}</span>
+                ${badge}
+                ${plWarn}
+              </div>
+              <div class="row">
+                <button class="secondary small" data-action="sync-dev" data-dev="${esc(dev.id)}">Sync</button>
+                <button class="danger small" data-action="remove-dev" data-dev="${esc(dev.id)}">Remove</button>
+              </div>
+            </div>
+            ${err}
+            <div class="seg-list">${segRows || '<div class="sub">No segments loaded yet. Click Sync.</div>'}</div>
+          </div>
+        `;
+      }).join("");
+
+      const logEl = document.getElementById("activityLog");
+      logEl.innerHTML = (state.activity_log || []).map((entry) =>
+        `<div class="${entry.level === "error" ? "error" : ""}">[${fmtTime(entry.ts)}] ${esc(entry.message)}</div>`
+      ).join("") || "<div>No activity yet.</div>";
+    }
+
+    document.getElementById("seasonSelect").addEventListener("change", async (e) => {
+      state = await api("api/season", { method: "POST", body: JSON.stringify({ season: e.target.value }) });
+      setToast(`Season set to ${e.target.value}`);
+      render();
+    });
+
+    document.getElementById("startBtn").addEventListener("click", async () => {
+      const season = document.getElementById("seasonSelect").value;
+      state = await api("api/start", { method: "POST", body: JSON.stringify({ season, step_immediately: true }) });
+      setToast(`Started cycling (${season})`);
+      render();
+    });
+
+    document.getElementById("pauseBtn").addEventListener("click", async () => {
+      state = await api("api/stop", { method: "POST", body: JSON.stringify({ turn_off: false }) });
+      setToast("Paused — lights stay on current effects");
+      render();
+    });
+
+    document.getElementById("stopOffBtn").addEventListener("click", async () => {
+      state = await api("api/stop", { method: "POST", body: JSON.stringify({ turn_off: true }) });
+      setToast("Stopped and turned off controllers");
+      render();
+    });
+
+    document.getElementById("shuffleBtn").addEventListener("click", async () => {
+      const res = await api("api/shuffle", { method: "POST" });
+      state = res.status;
+      setToast(`Shuffled ${res.applied.length} segment(s)`);
+      render();
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", async () => {
+      setToast("Syncing controllers...");
+      state = await api("api/sync", { method: "POST" });
+      setToast("Synced presets & state");
+      render();
+    });
+
+    document.getElementById("addDeviceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("devName").value.trim();
+      const ip = document.getElementById("devIp").value.trim();
+      state = await api("api/devices", { method: "POST", body: JSON.stringify({ name, ip, enabled: true }) });
+      document.getElementById("devName").value = "";
+      document.getElementById("devIp").value = "";
+      setToast(`Added ${name} (${ip})`);
+      render();
+    });
+
+    document.getElementById("devices").addEventListener("click", async (e) => {
+      const el = e.target.closest("[data-action]");
+      if (!el) return;
+      const action = el.dataset.action;
+      const devId = el.dataset.dev;
+      const segId = Number(el.dataset.seg);
+      try {
+        if (action === "sync-dev") {
+          state = await api(`api/devices/${encodeURIComponent(devId)}/sync`, { method: "POST" });
+          setToast(`Synced ${devId}`);
+          render();
+        } else if (action === "remove-dev") {
+          if (!confirm(`Remove ${devId} from WLED Segment Mixer?`)) return;
+          state = await api(`api/devices/${encodeURIComponent(devId)}`, { method: "DELETE" });
+          render();
+        } else if (action === "apply-one") {
+          const sel = document.getElementById(`apply-${devId}-${segId}`);
+          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/apply`, {
+            method: "POST",
+            body: JSON.stringify({ preset: sel.value }),
+          });
+          state = res.status;
+          setToast(`Applied ${res.result.preset} (${res.result.effect})`);
+          render();
+        } else if (action === "next-one") {
+          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/next`, { method: "POST" });
+          state = res.status;
+          setToast(`Stepped to ${res.result.preset} (${res.result.effect})`);
+          render();
+        } else if (action === "toggle-preset") {
+          const dev = state.devices.find((d) => d.id === devId);
+          const seg = dev.segments.find((s) => s.live.id === segId);
+          const cur = new Set((seg.config.presets || []).map(String));
+          const pid = String(el.dataset.preset);
+          if (cur.has(pid)) cur.delete(pid);
+          else cur.add(pid);
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ presets: Array.from(cur) }),
+          });
+          render();
+        } else if (action === "clear-presets") {
+          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+            method: "PUT",
+            body: JSON.stringify({ presets: [] }),
+          });
+          render();
+        }
+      } catch (err) {
+        setToast(`Error: ${err.message}`);
+      }
+    });
+
+    document.getElementById("devices").addEventListener("change", async (e) => {
+      const el = e.target;
+      if (el.dataset.action !== "cfg") return;
+      const devId = el.dataset.dev;
+      const segId = Number(el.dataset.seg);
+      const field = el.dataset.field;
+      let val;
+      if (el.type === "checkbox") val = el.checked;
+      else if (el.type === "number") val = Number(el.value);
+      else val = el.value;
+      try {
+        state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
+          method: "PUT",
+          body: JSON.stringify({ [field]: val }),
+        });
+        render();
+      } catch (err) {
+        setToast(`Error: ${err.message}`);
+      }
+    });
+
+    loadStatus();
+    setInterval(loadStatus, 5000);
+  </script>
+</body>
+</html>
