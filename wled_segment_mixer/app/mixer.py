@@ -116,6 +116,7 @@ class MixerEngine:
         self.runtime: dict[str, dict[str, Any]] = {}
         self._loop_task: asyncio.Task[None] | None = None
         self._wake_event = asyncio.Event()
+        self._needs_resync: set[str] = set()
         self.activity_log: list[dict[str, Any]] = []
 
     def _load_config(self) -> dict[str, Any]:
@@ -1158,6 +1159,9 @@ class MixerEngine:
             return None
 
         rt = self._get_rt(key)
+        prev_seq_index = rt.get("seq_index", 0)
+        prev_shuffle_bag = list(rt.get("shuffle_bag") or [])
+        prev_color_bags = {k: list(v) for k, v in (rt.get("color_bags") or {}).items()}
         if seg_cfg.get("mode", "shuffle") == "sequential":
             idx = int(rt.get("seq_index", 0)) % len(candidates)
             choice = candidates[idx]
@@ -1178,24 +1182,31 @@ class MixerEngine:
             rt["shuffle_bag"] = bag
             choice = by_id[next_id]
 
-        if choice["kind"] == "look":
-            lk = choice["look"]
-            color_override = self._choose_color_option(
-                device_id,
-                seg_id,
-                raw_pool=lk.get("color_pool") or None,
-                bag_key=lk["id"],
-            )
-            result = await self.apply_saved_look(device_id, seg_id, choice["id"], color_override=color_override)
-        else:
-            grp = choice["group"]
-            color_override = self._choose_color_option(
-                device_id,
-                seg_id,
-                raw_pool=grp.get("color_pool") or None,
-                bag_key=f"preset:{grp.get('sig', choice['id'])}",
-            )
-            result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"], color_override=color_override)
+        try:
+            if choice["kind"] == "look":
+                lk = choice["look"]
+                color_override = self._choose_color_option(
+                    device_id,
+                    seg_id,
+                    raw_pool=lk.get("color_pool") or None,
+                    bag_key=lk["id"],
+                )
+                result = await self.apply_saved_look(device_id, seg_id, choice["id"], color_override=color_override)
+            else:
+                grp = choice["group"]
+                color_override = self._choose_color_option(
+                    device_id,
+                    seg_id,
+                    raw_pool=grp.get("color_pool") or None,
+                    bag_key=f"preset:{grp.get('sig', choice['id'])}",
+                )
+                result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"], color_override=color_override)
+        except Exception:
+            # Restore bags/index so a dropped packet or reboot never skips a look or color
+            rt["seq_index"] = prev_seq_index
+            rt["shuffle_bag"] = prev_shuffle_bag
+            rt["color_bags"] = prev_color_bags
+            raise
 
         if self.config.get("running"):
             self._schedule_segment(device_id, seg_id, self._pick_delay(seg_cfg))
@@ -1325,6 +1336,13 @@ class MixerEngine:
             for dev in list(self.config["devices"]):
                 if not dev.get("enabled", True):
                     continue
+                if dev["id"] in self._needs_resync:
+                    try:
+                        await self.sync_device(dev["id"])
+                        self._needs_resync.discard(dev["id"])
+                        self._log(f"Re-synced {dev['name']} after connection error")
+                    except Exception:
+                        continue
                 snap = self.snapshots.get(dev["id"])
                 if not snap:
                     continue
@@ -1350,6 +1368,7 @@ class MixerEngine:
                                 continue
                         except Exception as exc:
                             self._log(f"Timer step failed on {dev['name']} seg {sid}: {exc}", level="error")
+                            self._needs_resync.add(dev["id"])
                             rt["next_change_at"] = time.time() + max(10.0, float(cfg.get("min_seconds", 15)))
                         due = rt.get("next_change_at")
                     if due is not None:
