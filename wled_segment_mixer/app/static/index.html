@@ -49,6 +49,7 @@
     }
     input[type="number"] { width: 66px; padding: 4px 7px; }
     input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+    input[type="color"] { width: 34px; height: 28px; padding: 2px; cursor: pointer; }
     button {
       cursor: pointer;
       background: var(--accent);
@@ -60,6 +61,8 @@
     button.danger { background: var(--red); border-color: var(--red); }
     button.success { background: var(--green); border-color: var(--green); color: #09130c; }
     button.active-tab { background: rgba(59, 130, 246, 0.22); border-color: var(--accent); color: var(--text); }
+    button.btn-pool { background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.55); color: #bfdbfe; }
+    button.btn-own { background: #1e242e; border-color: var(--border); color: var(--muted); }
     button.small { padding: 4px 9px; font-size: 0.8rem; }
     button.tiny { padding: 2px 7px; font-size: 0.72rem; border-radius: 6px; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -76,6 +79,7 @@
     .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
     .badge.off { background: rgba(239, 68, 68, 0.16); color: var(--red); }
     .badge.dupe { background: rgba(59, 130, 246, 0.18); color: #93c5fd; padding: 1px 6px; font-size: 0.68rem; }
+    .badge.rev { background: rgba(245, 158, 11, 0.18); color: var(--amber); padding: 1px 6px; font-size: 0.66rem; }
     .seg-list { display: grid; gap: 8px; margin-top: 10px; }
     .seg {
       background: var(--panel);
@@ -91,28 +95,12 @@
     .seg-meta { color: var(--muted); font-size: 0.8rem; }
     .swatches { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin-right: 5px; }
     .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.28); flex-shrink: 0; }
-    .badge.rev { background: rgba(245, 158, 11, 0.18); color: var(--amber); padding: 1px 6px; font-size: 0.66rem; }
-    .btn-pool { background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.55); color: #bfdbfe; }
-    .btn-own { background: #1e242e; border-color: var(--border); color: var(--muted); }
-    .pool-pick-list { display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
-    .pool-pick-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 9px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #12161c;
-      font-size: 0.82rem;
-      color: var(--text);
-      cursor: pointer;
-    }
     .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.82rem; border-top: 1px solid rgba(44, 52, 64, 0.6); padding-top: 8px; }
     .controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
     .preset-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .preset-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 7px;
     }
     .pcard {
@@ -131,21 +119,10 @@
     .pcard-name { font-size: 0.8rem; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pcard-fx { font-size: 0.8rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pcard-sub { font-size: 0.71rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pcard-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 2px; }
+    .pcard-pool-preview { display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.68rem; color: #bfdbfe; }
+    .pcard-actions { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin-top: 2px; flex-wrap: wrap; }
     .pcard-toggle { font-size: 0.72rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
     .pcard-toggle input { width: 13px; height: 13px; margin: 0; }
-    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--muted); max-height: 140px; overflow-y: auto; display: grid; gap: 3px; }
-    .log .error { color: var(--red); }
-    .status-toast { font-size: 0.84rem; color: var(--muted); min-height: 18px; }
-    .color-pool {
-      background: #10141a;
-      border: 1px dashed var(--border);
-      border-radius: 9px;
-      padding: 9px 10px;
-      display: grid;
-      gap: 7px;
-      font-size: 0.8rem;
-    }
     .cp-chip {
       display: inline-flex;
       align-items: center;
@@ -158,11 +135,21 @@
     }
     .cp-chip button { background: transparent; border: none; color: var(--muted); padding: 0 2px; font-size: 0.85rem; }
     .cp-chip button:hover { color: var(--red); }
-    input[type="color"] { width: 34px; height: 28px; padding: 2px; cursor: pointer; }
+    .slot-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #12161c;
+      font-size: 0.78rem;
+    }
+    .slot-box.is-off { opacity: 0.45; }
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.65);
+      background: rgba(0, 0, 0, 0.68);
       display: none;
       align-items: center;
       justify-content: center;
@@ -176,12 +163,25 @@
       border-radius: 12px;
       padding: 18px;
       width: 100%;
-      max-width: 460px;
+      max-width: 500px;
+      max-height: 92vh;
+      overflow-y: auto;
       display: grid;
       gap: 12px;
     }
     .modal .field { display: grid; gap: 4px; font-size: 0.82rem; color: var(--muted); }
-    .modal .field input, .modal .field select { width: 100%; }
+    .modal .field > input, .modal .field > select { width: 100%; }
+    .pool-box {
+      background: #12161c;
+      border: 1px dashed var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+    }
+    .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--muted); max-height: 140px; overflow-y: auto; display: grid; gap: 3px; }
+    .log .error { color: var(--red); }
+    .status-toast { font-size: 0.84rem; color: var(--muted); min-height: 18px; }
   </style>
 </head>
 <body>
@@ -189,7 +189,7 @@
     <header>
       <div>
         <h1>WLED Segment Mixer</h1>
-        <p class="sub">Deduplicated per-segment effect cycling across any local WLED controllers.</p>
+        <p class="sub">Deduplicated per-segment effect cycling with per-effect Color Pools and neighbor color avoidance.</p>
       </div>
       <div class="row">
         <span id="runBadge" class="badge">Stopped</span>
@@ -227,6 +227,7 @@
     </div>
   </div>
 
+  <!-- Edit Saved Look Modal (includes per-look Color Pool) -->
   <div id="lookModal" class="modal-backdrop">
     <div class="modal">
       <div class="row space">
@@ -237,25 +238,51 @@
         <label>Name</label>
         <input id="editLookName" />
       </div>
-      <div class="field">
-        <label>Season</label>
-        <select id="editLookSeason"></select>
+      <div class="row" style="gap: 12px;">
+        <div class="field" style="flex: 1;">
+          <label>Season</label>
+          <select id="editLookSeason"></select>
+        </div>
+        <div class="field">
+          <label>Speed (sx)</label>
+          <input type="number" id="editLookSx" min="0" max="255" />
+        </div>
+        <div class="field">
+          <label>Intensity (ix)</label>
+          <input type="number" id="editLookIx" min="0" max="255" />
+        </div>
       </div>
       <div class="field">
-        <label>Palette</label>
+        <label>Default Palette</label>
         <select id="editLookPal"></select>
       </div>
       <div class="field">
-        <label>Colors (used by Default / * Color palettes; leave unused slots off)</label>
+        <label>Default Colors (for Default / * Color palettes)</label>
         <div class="row">
-          <label class="row" style="gap: 4px;"><input type="color" id="editCol0" /><span>C1</span><button type="button" class="secondary tiny" data-clear-col="0">Off</button></label>
-          <label class="row" style="gap: 4px;"><input type="color" id="editCol1" /><span>C2</span><button type="button" class="secondary tiny" data-clear-col="1">Off</button></label>
-          <label class="row" style="gap: 4px;"><input type="color" id="editCol2" /><span>C3</span><button type="button" class="secondary tiny" data-clear-col="2">Off</button></label>
+          <div id="slotWrap0" class="slot-box"><input type="color" id="editCol0" /><span>C1</span><button type="button" class="secondary tiny" data-toggle-col="0">On</button></div>
+          <div id="slotWrap1" class="slot-box"><input type="color" id="editCol1" /><span>C2</span><button type="button" class="secondary tiny" data-toggle-col="1">Off</button></div>
+          <div id="slotWrap2" class="slot-box"><input type="color" id="editCol2" /><span>C3</span><button type="button" class="secondary tiny" data-toggle-col="2">Off</button></div>
         </div>
       </div>
       <label class="row" style="font-size: 0.82rem; color: var(--muted);">
         <input type="checkbox" id="editLookRev" /> Reverse direction (<code>rev</code>)
       </label>
+      <div class="pool-box">
+        <div class="row space">
+          <strong style="font-size: 0.82rem;">Color Pool (this look only)</strong>
+          <span class="seg-meta" id="lookPoolHint">Empty = uses default palette/colors above</span>
+        </div>
+        <div id="lookPoolChips" class="row"></div>
+        <div class="row">
+          <select id="lookPalAdd" class="small" style="flex: 1;"></select>
+          <button type="button" id="lookPalAddBtn" class="secondary tiny">+ Palette</button>
+        </div>
+        <div class="row">
+          <input type="color" id="lookColAdd" value="#c30f16" />
+          <input type="text" id="lookColName" placeholder="Color name (e.g. Red)" style="flex: 1; padding: 4px 8px; font-size: 0.78rem;" />
+          <button type="button" id="lookColAddBtn" class="secondary tiny">+ Solid</button>
+        </div>
+      </div>
       <div class="row space" style="margin-top: 4px;">
         <button id="dupLookBtn" class="secondary">Save as Duplicate</button>
         <div class="row">
@@ -266,25 +293,35 @@
     </div>
   </div>
 
-  <div id="colorRuleModal" class="modal-backdrop">
+  <!-- Per-Effect Color Pool Modal (for Live Presets & quick Saved Look access) -->
+  <div id="colorPoolModal" class="modal-backdrop">
     <div class="modal">
       <div class="row space">
         <h2>Color Pool for Effect</h2>
-        <button id="closeColorRuleModal" class="secondary tiny">×</button>
+        <button id="closeCpModal" class="secondary tiny">×</button>
       </div>
-      <div id="colorRuleTitle" class="seg-meta"></div>
-      <label class="row" style="font-size: 0.84rem;">
-        <input type="checkbox" id="colorRuleEnabled" /> Allow segment Color Pool to override this effect's colors
-      </label>
-      <div id="colorRuleListWrap" class="field">
-        <label>Allowed colors (leave all unchecked to allow the whole Color Pool):</label>
-        <div id="colorRuleList" class="pool-pick-list"></div>
+      <div id="cpTitle" class="seg-meta"></div>
+      <div class="pool-box">
+        <div class="row space">
+          <strong style="font-size: 0.82rem;">Colors to cycle on this effect</strong>
+          <span class="seg-meta" id="cpHint">Empty = keeps its own color</span>
+        </div>
+        <div id="cpChips" class="row"></div>
+        <div class="row">
+          <select id="cpPalAdd" class="small" style="flex: 1;"></select>
+          <button type="button" id="cpPalAddBtn" class="secondary tiny">+ Palette</button>
+        </div>
+        <div class="row">
+          <input type="color" id="cpColAdd" value="#c30f16" />
+          <input type="text" id="cpColName" placeholder="Color name (e.g. Red)" style="flex: 1; padding: 4px 8px; font-size: 0.78rem;" />
+          <button type="button" id="cpColAddBtn" class="secondary tiny">+ Solid</button>
+        </div>
       </div>
       <div class="row space">
-        <button id="colorRuleClearBtn" class="secondary small">Use All Pool Colors</button>
+        <button id="cpClearBtn" class="secondary small">Use Own Color</button>
         <div class="row">
-          <button id="cancelColorRuleBtn" class="secondary">Cancel</button>
-          <button id="saveColorRuleBtn" class="success">Save</button>
+          <button id="cancelCpBtn" class="secondary">Cancel</button>
+          <button id="saveCpBtn" class="success">Save</button>
         </div>
       </div>
     </div>
@@ -295,107 +332,13 @@
     const toast = document.getElementById("toast");
     const expandedSegs = new Set();
     const showAllSeasons = new Set();
+
     let editingLook = null;
-    let editingColorRule = null;
+    let editLookPool = [];
     const editColEnabled = [true, false, false];
 
-    function openColorRuleModal(kind, devId, segId, itemId, sig, label) {
-      const entry = getSegEntry(devId, segId);
-      if (!entry) return;
-      const pool = entry.palette_pool_resolved || [];
-      let item = null;
-      if (kind === "look") item = (entry.saved_looks || []).find((x) => x.id === itemId);
-      else item = (entry.preset_looks || []).find((x) => x.sig === sig || x.id === itemId);
-      if (!item) return;
-      editingColorRule = { kind, devId, segId, itemId, sig };
-      document.getElementById("colorRuleTitle").textContent = `${label} (${item.fx_name})`;
-      const enabled = item.use_color_pool !== false;
-      const allowed = new Set((item.allowed_color_ids || []).map(String));
-      document.getElementById("colorRuleEnabled").checked = enabled;
-      document.getElementById("colorRuleListWrap").style.opacity = enabled ? "1" : "0.45";
-      document.getElementById("colorRuleList").innerHTML = pool.length
-        ? pool.map((opt) => `
-            <label class="pool-pick-item">
-              <input type="checkbox" data-pool-opt="${esc(opt.id)}" ${allowed.has(String(opt.id)) ? "checked" : ""} />
-              ${swatchDots(opt.swatches, opt.col)}
-              <span>${esc(opt.name || opt.pal_name)}</span>
-            </label>
-          `).join("")
-        : `<div class="seg-meta">Add palettes or colors to this segment's Color Pool first.</div>`;
-      document.getElementById("colorRuleModal").classList.add("open");
-    }
-
-    function closeColorRuleModal() {
-      editingColorRule = null;
-      document.getElementById("colorRuleModal").classList.remove("open");
-    }
-
-    function poolBadgeHtml(kind, devId, segId, item, hasPool) {
-      if (!hasPool) return "";
-      const enabled = item.use_color_pool !== false;
-      const count = (item.allowed_color_ids || []).length;
-      const cls = enabled ? "tiny btn-pool" : "tiny btn-own";
-      const text = !enabled ? "Own color" : (count > 0 ? `Pool (${count})` : "Pool: all");
-      const title = !enabled
-        ? "Keeps this effect's own color — click to allow Color Pool"
-        : "Click to choose which Color Pool colors match this effect";
-      return `<button class="${cls}" data-action="open-color-rule" data-kind="${kind}" data-dev="${esc(devId)}" data-seg="${segId}" data-item="${esc(item.id)}" data-sig="${esc(item.sig || "")}" data-label="${esc(item.name)}" title="${title}">${text}</button>`;
-    }
-
-    function rgbToHex(rgb) {
-      if (!Array.isArray(rgb) || rgb.length < 3) return "#000000";
-      return "#" + rgb.slice(0, 3).map((n) => Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("");
-    }
-
-    function hexToRgb(hex) {
-      const clean = String(hex || "#000000").replace("#", "");
-      if (clean.length !== 6) return [0, 0, 0];
-      return [parseInt(clean.slice(0, 2), 16), parseInt(clean.slice(2, 4), 16), parseInt(clean.slice(4, 6), 16)];
-    }
-
-    function isNonBlack(rgb) {
-      return Array.isArray(rgb) && (rgb[0] > 0 || rgb[1] > 0 || rgb[2] > 0);
-    }
-
-    function openLookModal(devId, segId, lookId) {
-      const dev = state.devices.find((d) => d.id === devId);
-      const entry = getSegEntry(devId, segId);
-      const lk = entry && (entry.saved_looks || []).find((x) => x.id === lookId);
-      if (!dev || !lk) return;
-      editingLook = { devId, segId, lookId };
-      document.getElementById("editLookName").value = lk.name;
-      const seasons = (state.seasons || ["All", "Xmas", "Halloween", "Fall"]).filter((s) => s !== "All");
-      if (!seasons.includes(lk.season)) seasons.push(lk.season);
-      document.getElementById("editLookSeason").innerHTML = seasons.map((s) =>
-        `<option value="${esc(s)}" ${s === lk.season ? "selected" : ""}>${esc(s)}</option>`
-      ).join("");
-      document.getElementById("editLookPal").innerHTML = (dev.palettes || []).map((p) =>
-        `<option value="${p.id}" ${p.id === lk.pal ? "selected" : ""}>${p.id}: ${esc(p.name)}</option>`
-      ).join("");
-      for (let i = 0; i < 3; i++) {
-        const c = (lk.col && lk.col[i]) ? lk.col[i] : [0, 0, 0];
-        editColEnabled[i] = isNonBlack(c);
-        document.getElementById(`editCol${i}`).value = rgbToHex(c);
-      }
-      document.getElementById("editLookRev").checked = Boolean(lk.rev);
-      document.getElementById("lookModal").classList.add("open");
-    }
-
-    function closeLookModal() {
-      editingLook = null;
-      document.getElementById("lookModal").classList.remove("open");
-    }
-
-    function collectModalPayload() {
-      const col = [0, 1, 2].map((i) => editColEnabled[i] ? hexToRgb(document.getElementById(`editCol${i}`).value) : [0, 0, 0]);
-      return {
-        name: document.getElementById("editLookName").value.trim(),
-        season: document.getElementById("editLookSeason").value,
-        pal: Number(document.getElementById("editLookPal").value),
-        col,
-        rev: document.getElementById("editLookRev").checked,
-      };
-    }
+    let editingCp = null;
+    let cpDraftPool = [];
 
     function setToast(msg) {
       toast.textContent = msg || "";
@@ -423,6 +366,21 @@
       }[c]));
     }
 
+    function rgbToHex(rgb) {
+      if (!Array.isArray(rgb) || rgb.length < 3) return "#000000";
+      return "#" + rgb.slice(0, 3).map((n) => Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("");
+    }
+
+    function hexToRgb(hex) {
+      const clean = String(hex || "#000000").replace("#", "");
+      if (clean.length !== 6) return [0, 0, 0];
+      return [parseInt(clean.slice(0, 2), 16), parseInt(clean.slice(2, 4), 16), parseInt(clean.slice(4, 6), 16)];
+    }
+
+    function isNonBlack(rgb) {
+      return Array.isArray(rgb) && (rgb[0] > 0 || rgb[1] > 0 || rgb[2] > 0);
+    }
+
     function swatchDots(swatches, fallbackCol) {
       let colors = Array.isArray(swatches) && swatches.length ? swatches : [];
       if (!colors.length && Array.isArray(fallbackCol)) {
@@ -448,6 +406,146 @@
       return dev.segments.find((s) => s.live.id === segId) || null;
     }
 
+    function renderPoolChips(containerEl, hintEl, pool, dev, removeHandlerAttr) {
+      hintEl.textContent = pool.length
+        ? `${pool.length} color${pool.length === 1 ? "" : "s"} in pool (avoids matching neighbors)`
+        : "Empty = keeps default palette/colors";
+      containerEl.innerHTML = pool.map((opt) => {
+        let sw = opt.swatches;
+        if (!sw || !sw.length) {
+          if (opt.type === "palette" && dev) {
+            const pObj = (dev.palettes || []).find((p) => p.id === opt.pal);
+            sw = pObj ? pObj.swatches : [];
+          } else {
+            sw = opt.col ? [opt.col[0]] : [];
+          }
+        }
+        return `
+          <span class="cp-chip">
+            ${swatchDots(sw, opt.col)}
+            <span>${esc(opt.name || opt.pal_name || `Pal ${opt.pal}`)}</span>
+            <button type="button" ${removeHandlerAttr}="${esc(opt.id)}" title="Remove">×</button>
+          </span>
+        `;
+      }).join("");
+    }
+
+    function updateSlotUi(idx) {
+      const wrap = document.getElementById(`slotWrap${idx}`);
+      const btn = wrap.querySelector(`[data-toggle-col="${idx}"]`);
+      const on = editColEnabled[idx];
+      wrap.classList.toggle("is-off", !on);
+      btn.textContent = on ? "On" : "Off";
+    }
+
+    function openLookModal(devId, segId, lookId) {
+      const dev = state.devices.find((d) => d.id === devId);
+      const entry = getSegEntry(devId, segId);
+      const lk = entry && (entry.saved_looks || []).find((x) => x.id === lookId);
+      if (!dev || !lk) return;
+      editingLook = { devId, segId, lookId, dev };
+      editLookPool = (lk.color_pool || []).map((x) => ({
+        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, swatches: x.swatches || [],
+      }));
+
+      document.getElementById("editLookName").value = lk.name;
+      const seasons = (state.seasons || ["All", "Xmas", "Halloween", "Fall"]).filter((s) => s !== "All");
+      if (!seasons.includes(lk.season)) seasons.push(lk.season);
+      document.getElementById("editLookSeason").innerHTML = seasons.map((s) =>
+        `<option value="${esc(s)}" ${s === lk.season ? "selected" : ""}>${esc(s)}</option>`
+      ).join("");
+      document.getElementById("editLookSx").value = lk.sx;
+      document.getElementById("editLookIx").value = lk.ix;
+      document.getElementById("editLookPal").innerHTML = (dev.palettes || []).map((p) =>
+        `<option value="${p.id}" ${p.id === lk.pal ? "selected" : ""}>${p.id}: ${esc(p.name)}</option>`
+      ).join("");
+      document.getElementById("lookPalAdd").innerHTML = (dev.palettes || [])
+        .filter((p) => p.id >= 6 || p.id === 1)
+        .map((p) => `<option value="${p.id}">${p.id}: ${esc(p.name)}</option>`).join("");
+
+      for (let i = 0; i < 3; i++) {
+        const c = (lk.col && lk.col[i]) ? lk.col[i] : [0, 0, 0];
+        editColEnabled[i] = isNonBlack(c);
+        document.getElementById(`editCol${i}`).value = rgbToHex(c);
+        updateSlotUi(i);
+      }
+      document.getElementById("editLookRev").checked = Boolean(lk.rev);
+      renderPoolChips(
+        document.getElementById("lookPoolChips"),
+        document.getElementById("lookPoolHint"),
+        editLookPool,
+        dev,
+        "data-rm-look-pool"
+      );
+      document.getElementById("lookModal").classList.add("open");
+    }
+
+    function closeLookModal() {
+      editingLook = null;
+      document.getElementById("lookModal").classList.remove("open");
+    }
+
+    function collectModalPayload() {
+      const col = [0, 1, 2].map((i) => editColEnabled[i] ? hexToRgb(document.getElementById(`editCol${i}`).value) : [0, 0, 0]);
+      return {
+        name: document.getElementById("editLookName").value.trim(),
+        season: document.getElementById("editLookSeason").value,
+        sx: Number(document.getElementById("editLookSx").value),
+        ix: Number(document.getElementById("editLookIx").value),
+        pal: Number(document.getElementById("editLookPal").value),
+        col,
+        rev: document.getElementById("editLookRev").checked,
+        color_pool: editLookPool.map(({ id, type, name, pal, col: c }) => ({ id, type, name, pal, col: c })),
+      };
+    }
+
+    function openColorPoolModal(kind, devId, segId, itemId, sig, label) {
+      const dev = state.devices.find((d) => d.id === devId);
+      const entry = getSegEntry(devId, segId);
+      if (!dev || !entry) return;
+      const item = kind === "look"
+        ? (entry.saved_looks || []).find((x) => x.id === itemId)
+        : (entry.preset_looks || []).find((x) => x.sig === sig || x.id === itemId);
+      if (!item) return;
+      editingCp = { kind, devId, segId, itemId, sig, dev };
+      cpDraftPool = (item.color_pool || []).map((x) => ({
+        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, swatches: x.swatches || [],
+      }));
+      document.getElementById("cpTitle").textContent = `${label} · ${item.fx_name} (default: ${item.pal_name})`;
+      document.getElementById("cpPalAdd").innerHTML = (dev.palettes || [])
+        .filter((p) => p.id >= 6 || p.id === 1)
+        .map((p) => `<option value="${p.id}">${p.id}: ${esc(p.name)}</option>`).join("");
+      renderPoolChips(
+        document.getElementById("cpChips"),
+        document.getElementById("cpHint"),
+        cpDraftPool,
+        dev,
+        "data-rm-cp-pool"
+      );
+      document.getElementById("colorPoolModal").classList.add("open");
+    }
+
+    function closeColorPoolModal() {
+      editingCp = null;
+      document.getElementById("colorPoolModal").classList.remove("open");
+    }
+
+    function poolBtnHtml(kind, devId, segId, item) {
+      const count = (item.color_pool || []).length;
+      const cls = count ? "tiny btn-pool" : "tiny btn-own";
+      const label = count ? `Colors (${count})` : "Colors";
+      const title = count
+        ? `Cycles across ${count} color(s) for this effect only`
+        : "Add a custom Color Pool for just this effect";
+      return `<button class="${cls}" data-action="open-cp" data-kind="${kind}" data-dev="${esc(devId)}" data-seg="${segId}" data-item="${esc(item.id)}" data-sig="${esc(item.sig || "")}" data-label="${esc(item.name)}" title="${title}">${label}</button>`;
+    }
+
+    function poolPreviewHtml(pool) {
+      if (!pool || !pool.length) return "";
+      const labels = pool.map((o) => `${swatchDots(o.swatches, o.col)}<span>${esc(o.name || o.pal_name)}</span>`).join(" ");
+      return `<div class="pcard-pool-preview">${labels}</div>`;
+    }
+
     async function loadStatus() {
       try {
         state = await api("api/status");
@@ -457,7 +555,7 @@
       }
     }
 
-    function renderPresetCard(devId, segId, p, hasPool) {
+    function renderPresetCard(devId, segId, p) {
       const cls = [
         "pcard",
         p.in_pool ? "in-pool" : "",
@@ -483,13 +581,14 @@
           </div>
           <div class="pcard-fx" title="${esc(p.fx_name)}">${swatchDots(p.swatches, p.col)}${esc(p.fx_name)}${!p.on ? " (off)" : ""}</div>
           <div class="pcard-sub" title="${esc(subTitle)}">${esc(fromText)}</div>
+          ${poolPreviewHtml(p.color_pool)}
           <div class="pcard-actions">
             <label class="pcard-toggle">
               <input type="checkbox" ${p.in_pool ? "checked" : ""} data-action="toggle-preset" data-dev="${esc(devId)}" data-seg="${segId}" data-preset="${esc(p.id)}" data-sources="${esc((p.source_ids || [p.id]).join(","))}" />
               ${p.in_pool ? "Include" : "Excluded"}
             </label>
             <div class="row" style="gap: 3px; flex-wrap: nowrap;">
-              ${poolBadgeHtml("preset", devId, segId, p, hasPool)}
+              ${poolBtnHtml("preset", devId, segId, p)}
               <button class="secondary tiny" data-action="apply-preset-card" data-dev="${esc(devId)}" data-seg="${segId}" data-preset="${esc(p.id)}">Apply</button>
             </div>
           </div>
@@ -497,7 +596,7 @@
       `;
     }
 
-    function renderSavedLookCard(devId, segId, lk, hasPool) {
+    function renderSavedLookCard(devId, segId, lk) {
       const cls = [
         "pcard",
         lk.enabled ? "in-pool" : "is-off",
@@ -515,14 +614,15 @@
           </div>
           <div class="pcard-fx" title="${esc(lk.fx_name)}">${swatchDots(lk.swatches, lk.col)}${esc(lk.fx_name)} · spd ${lk.sx}</div>
           <div class="pcard-sub" title="${esc(from)}">int ${lk.ix} · ${esc(lk.pal_name)} · ${esc(from)}</div>
+          ${poolPreviewHtml(lk.color_pool)}
           <div class="pcard-actions">
             <label class="pcard-toggle">
               <input type="checkbox" ${lk.enabled ? "checked" : ""} data-action="toggle-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" />
               ${lk.enabled ? "Include" : "Excluded"}
             </label>
             <div class="row" style="gap: 3px; flex-wrap: nowrap;">
-              ${poolBadgeHtml("look", devId, segId, lk, hasPool)}
-              <button class="secondary tiny" data-action="rename-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" data-name="${esc(lk.name)}" title="Rename">Edit</button>
+              ${poolBtnHtml("look", devId, segId, lk)}
+              <button class="secondary tiny" data-action="rename-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" title="Edit / Duplicate">Edit</button>
               <button class="secondary tiny" data-action="apply-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}">Apply</button>
               <button class="danger tiny" data-action="delete-look" data-dev="${esc(devId)}" data-seg="${segId}" data-look="${esc(lk.id)}" title="Delete">×</button>
             </div>
@@ -588,13 +688,15 @@
 
             let bodyHtml = "";
             if (isOpen) {
-              const hasPool = (entry.palette_pool_resolved || []).length > 0;
+              const neighborText = (entry.neighbor_infos || []).length
+                ? `(${entry.neighbor_infos.map((n) => esc(n.name)).join(", ")})`
+                : "";
               const gridHtml = useSaved
                 ? (visibleSaved.length
-                    ? visibleSaved.map((lk) => renderSavedLookCard(dev.id, live.id, lk, hasPool)).join("")
+                    ? visibleSaved.map((lk) => renderSavedLookCard(dev.id, live.id, lk)).join("")
                     : `<div class="sub">No saved looks yet for ${esc(showingAll ? "any season" : state.active_season)}. Click <strong>Save Unique Looks</strong> to capture them from WLED presets.</div>`)
                 : (visiblePresets.length
-                    ? visiblePresets.map((p) => renderPresetCard(dev.id, live.id, p, hasPool)).join("")
+                    ? visiblePresets.map((p) => renderPresetCard(dev.id, live.id, p)).join("")
                     : `<div class="sub">No presets for this segment in ${esc(state.active_season)}.</div>`);
 
               bodyHtml = `
@@ -605,6 +707,7 @@
                   <label><input type="checkbox" ${live.rev ? "checked" : ""} data-action="toggle-rev" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Rev</label>
                   <label><input type="checkbox" ${cfg.keep_reverse ? "checked" : ""} data-action="cfg" data-field="keep_reverse" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Keep rev</label>
                   <label><input type="checkbox" ${cfg.dedupe !== false ? "checked" : ""} data-action="cfg" data-field="dedupe" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Dedupe</label>
+                  <label><input type="checkbox" ${cfg.avoid_neighbor_colors !== false ? "checked" : ""} data-action="cfg" data-field="avoid_neighbor_colors" data-dev="${esc(dev.id)}" data-seg="${live.id}" /> Avoid neighbor colors <span class="seg-meta">${neighborText}</span></label>
                   <label>Mode
                     <select data-action="cfg" data-field="mode" data-dev="${esc(dev.id)}" data-seg="${live.id}">
                       <option value="shuffle" ${cfg.mode === "shuffle" ? "selected" : ""}>Shuffle</option>
@@ -628,41 +731,6 @@
                       <button class="secondary small" data-action="clear-all-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Clear</button>
                       ${hasPins ? `<button class="secondary small" data-action="reset-auto" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset Auto</button>` : ""}
                     ` : ""}
-                  </div>
-                </div>
-                <div class="color-pool">
-                  <div class="row space">
-                    <div class="row">
-                      <strong>Color Pool</strong>
-                      <span class="seg-meta">${(entry.palette_pool_resolved || []).length ? `${entry.palette_pool_resolved.length} override${entry.palette_pool_resolved.length === 1 ? "" : "s"} active` : "using each preset's own color"}</span>
-                      <label class="row" style="gap: 4px; color: var(--muted);">
-                        <input type="checkbox" ${cfg.avoid_neighbor_colors !== false ? "checked" : ""} data-action="cfg" data-field="avoid_neighbor_colors" data-dev="${esc(dev.id)}" data-seg="${live.id}" />
-                        Avoid matching neighbor colors
-                      </label>
-                      ${(entry.neighbor_infos || []).length ? `<span class="seg-meta">(neighbors: ${entry.neighbor_infos.map((n) => esc(n.name)).join(", ")})</span>` : ""}
-                    </div>
-                    ${(entry.palette_pool_resolved || []).length ? `<button class="secondary tiny" data-action="next-color" data-dev="${esc(dev.id)}" data-seg="${live.id}">Next Color</button>` : ""}
-                  </div>
-                  ${(entry.palette_pool_resolved || []).length ? `
-                    <div class="row">
-                      ${entry.palette_pool_resolved.map((opt) => `
-                        <span class="cp-chip">
-                          ${swatchDots(opt.swatches, opt.col)}
-                          <span>${esc(opt.name || opt.pal_name)}</span>
-                          <button type="button" title="Remove" data-action="remove-color-opt" data-dev="${esc(dev.id)}" data-seg="${live.id}" data-cid="${esc(opt.id)}">×</button>
-                        </span>
-                      `).join("")}
-                    </div>
-                  ` : ""}
-                  <div class="row">
-                    <select class="small" id="pal-add-${esc(dev.id)}-${live.id}">
-                      ${(dev.palettes || []).filter((p) => p.id >= 6 || p.id === 1).map((p) => `<option value="${p.id}">${p.id}: ${esc(p.name)}</option>`).join("")}
-                    </select>
-                    <button class="secondary tiny" data-action="add-pal-opt" data-dev="${esc(dev.id)}" data-seg="${live.id}">+ Palette</button>
-                    <span class="seg-meta">|</span>
-                    <input type="color" id="col-add-${esc(dev.id)}-${live.id}" value="#c30f16" title="Solid color" />
-                    <input type="text" id="col-name-${esc(dev.id)}-${live.id}" placeholder="Color name (e.g. Red)" style="width: 150px; padding: 4px 8px; font-size: 0.78rem;" />
-                    <button class="secondary tiny" data-action="add-col-opt" data-dev="${esc(dev.id)}" data-seg="${live.id}">+ Solid</button>
                   </div>
                 </div>
                 <div class="preset-grid">${gridHtml}</div>
@@ -730,44 +798,35 @@
       }
       render();
     });
-
-    document.getElementById("collapseAllBtn").addEventListener("click", () => {
-      expandedSegs.clear();
-      render();
-    });
+    document.getElementById("collapseAllBtn").addEventListener("click", () => { expandedSegs.clear(); render(); });
 
     document.getElementById("seasonSelect").addEventListener("change", async (e) => {
       state = await api("api/season", { method: "POST", body: JSON.stringify({ season: e.target.value }) });
       setToast(`Season set to ${e.target.value}`);
       render();
     });
-
     document.getElementById("startBtn").addEventListener("click", async () => {
       const season = document.getElementById("seasonSelect").value;
       state = await api("api/start", { method: "POST", body: JSON.stringify({ season, step_immediately: true }) });
       setToast(`Started cycling (${season})`);
       render();
     });
-
     document.getElementById("pauseBtn").addEventListener("click", async () => {
       state = await api("api/stop", { method: "POST", body: JSON.stringify({ turn_off: false }) });
       setToast("Paused — lights stay on current effects");
       render();
     });
-
     document.getElementById("stopOffBtn").addEventListener("click", async () => {
       state = await api("api/stop", { method: "POST", body: JSON.stringify({ turn_off: true }) });
       setToast("Stopped and turned off controllers");
       render();
     });
-
     document.getElementById("shuffleBtn").addEventListener("click", async () => {
       const res = await api("api/shuffle", { method: "POST" });
       state = res.status;
       setToast(`Shuffled ${res.applied.length} segment(s)`);
       render();
     });
-
     document.getElementById("syncBtn").addEventListener("click", async () => {
       setToast("Syncing controllers...");
       state = await api("api/sync", { method: "POST" });
@@ -788,8 +847,7 @@
 
     document.getElementById("devices").addEventListener("click", async (e) => {
       const el = e.target.closest("[data-action]");
-      if (!el) return;
-      if (el.tagName === "INPUT" || el.tagName === "SELECT") return;
+      if (!el || el.tagName === "INPUT" || el.tagName === "SELECT") return;
       const action = el.dataset.action;
       const devId = el.dataset.dev;
       const segId = Number(el.dataset.seg);
@@ -833,10 +891,9 @@
           else showAllSeasons.add(key);
           render();
         } else if (action === "set-source") {
-          const useSaved = el.dataset.mode === "saved";
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
-            body: JSON.stringify({ use_saved_looks: useSaved }),
+            body: JSON.stringify({ use_saved_looks: el.dataset.mode === "saved" }),
           });
           render();
         } else if (action === "capture-looks") {
@@ -856,51 +913,8 @@
           render();
         } else if (action === "rename-look") {
           openLookModal(devId, segId, el.dataset.look);
-        } else if (action === "open-color-rule") {
-          openColorRuleModal(el.dataset.kind, devId, segId, el.dataset.item, el.dataset.sig, el.dataset.label);
-        } else if (action === "add-pal-opt") {
-          const entry = getSegEntry(devId, segId);
-          const dev = state.devices.find((d) => d.id === devId);
-          const sel = document.getElementById(`pal-add-${devId}-${segId}`);
-          const palId = Number(sel.value);
-          const palObj = (dev.palettes || []).find((p) => p.id === palId);
-          const pool = Array.isArray(entry.config.palette_pool) ? [...entry.config.palette_pool] : [];
-          const cid = `pal_${palId}`;
-          if (!pool.some((x) => x.id === cid)) {
-            pool.push({ id: cid, type: "palette", name: palObj ? palObj.name : `Pal ${palId}`, pal: palId, col: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] });
-            state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
-              method: "PUT",
-              body: JSON.stringify({ palette_pool: pool }),
-            });
-            setToast(`Added palette ${palObj ? palObj.name : palId}`);
-            render();
-          }
-        } else if (action === "add-col-opt") {
-          const entry = getSegEntry(devId, segId);
-          const hex = document.getElementById(`col-add-${devId}-${segId}`).value;
-          const rgb = hexToRgb(hex);
-          const nm = document.getElementById(`col-name-${devId}-${segId}`).value.trim() || `Solid ${hex}`;
-          const pool = Array.isArray(entry.config.palette_pool) ? [...entry.config.palette_pool] : [];
-          pool.push({ id: `col_${rgb.join("_")}_${Date.now() % 10000}`, type: "color", name: nm, pal: 2, col: [rgb, [0, 0, 0], [0, 0, 0]] });
-          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
-            method: "PUT",
-            body: JSON.stringify({ palette_pool: pool }),
-          });
-          setToast(`Added color ${nm}`);
-          render();
-        } else if (action === "remove-color-opt") {
-          const entry = getSegEntry(devId, segId);
-          const pool = (entry.config.palette_pool || []).filter((x) => x.id !== el.dataset.cid);
-          state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
-            method: "PUT",
-            body: JSON.stringify({ palette_pool: pool }),
-          });
-          render();
-        } else if (action === "next-color") {
-          const res = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/next-color`, { method: "POST" });
-          state = res.status;
-          setToast(`Color changed to ${res.result.color}`);
-          render();
+        } else if (action === "open-cp") {
+          openColorPoolModal(el.dataset.kind, devId, segId, el.dataset.item, el.dataset.sig, el.dataset.label);
         } else if (action === "delete-look") {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(el.dataset.look)}`, {
             method: "DELETE",
@@ -917,7 +931,6 @@
           });
           render();
         } else if (action === "clear-all-presets") {
-          // Sentinel "__none__" pins an empty usable set so all appear excluded cleanly
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
             body: JSON.stringify({ presets: ["__none__"] }),
@@ -945,29 +958,21 @@
           const currentSelected = new Set((entry.config.presets || []).map(String));
           const sources = (el.dataset.sources || el.dataset.preset).split(",").filter(Boolean);
           const pid = String(el.dataset.preset);
-
           let nextSet;
           if (currentSelected.size === 0) {
-            // Leaving Auto mode: keep every OTHER currently in-pool item!
-            nextSet = new Set(
-              (entry.preset_looks || []).filter((p) => p.in_pool).map((p) => String(p.id))
-            );
+            nextSet = new Set((entry.preset_looks || []).filter((p) => p.in_pool).map((p) => String(p.id)));
           } else {
             nextSet = new Set(currentSelected);
             nextSet.delete("__none__");
           }
-
-          if (el.checked) {
-            nextSet.add(pid);
-          } else {
+          if (el.checked) nextSet.add(pid);
+          else {
             for (const sid of sources) nextSet.delete(sid);
             nextSet.delete(pid);
           }
-
-          const arr = nextSet.size ? Array.from(nextSet) : ["__none__"];
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
-            body: JSON.stringify({ presets: arr }),
+            body: JSON.stringify({ presets: nextSet.size ? Array.from(nextSet) : ["__none__"] }),
           });
           render();
           return;
@@ -992,10 +997,7 @@
         }
         if (el.dataset.action !== "cfg") return;
         const field = el.dataset.field;
-        let val;
-        if (el.type === "checkbox") val = el.checked;
-        else if (el.type === "number") val = Number(el.value);
-        else val = el.value;
+        const val = el.type === "checkbox" ? el.checked : (el.type === "number" ? Number(el.value) : el.value);
         state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
           method: "PUT",
           body: JSON.stringify({ [field]: val }),
@@ -1006,23 +1008,56 @@
       }
     });
 
-    loadStatus();
-    setInterval(loadStatus, 5000);
-
+    // ---- Edit Saved Look Modal events ----
     document.getElementById("closeLookModal").addEventListener("click", closeLookModal);
     document.getElementById("cancelLookBtn").addEventListener("click", closeLookModal);
     document.getElementById("lookModal").addEventListener("click", (e) => {
       if (e.target.id === "lookModal") closeLookModal();
     });
     for (let i = 0; i < 3; i++) {
-      document.getElementById(`editCol${i}`).addEventListener("input", () => { editColEnabled[i] = true; });
-    }
-    document.querySelectorAll("[data-clear-col]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.clearCol);
-        editColEnabled[idx] = false;
-        document.getElementById(`editCol${idx}`).value = "#000000";
+      document.getElementById(`editCol${i}`).addEventListener("input", () => {
+        editColEnabled[i] = true;
+        updateSlotUi(i);
       });
+    }
+    document.querySelectorAll("[data-toggle-col]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.toggleCol);
+        editColEnabled[idx] = !editColEnabled[idx];
+        if (!editColEnabled[idx]) document.getElementById(`editCol${idx}`).value = "#000000";
+        updateSlotUi(idx);
+      });
+    });
+    document.getElementById("lookPalAddBtn").addEventListener("click", () => {
+      if (!editingLook) return;
+      const palId = Number(document.getElementById("lookPalAdd").value);
+      const palObj = (editingLook.dev.palettes || []).find((p) => p.id === palId);
+      const cid = `pal_${palId}`;
+      if (!editLookPool.some((x) => x.id === cid)) {
+        editLookPool.push({
+          id: cid, type: "palette", name: palObj ? palObj.name : `Pal ${palId}`,
+          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], swatches: palObj ? palObj.swatches : [],
+        });
+        renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
+      }
+    });
+    document.getElementById("lookColAddBtn").addEventListener("click", () => {
+      if (!editingLook) return;
+      const hex = document.getElementById("lookColAdd").value;
+      const rgb = hexToRgb(hex);
+      const nm = document.getElementById("lookColName").value.trim() || `Solid ${hex}`;
+      editLookPool.push({
+        id: `col_${rgb.join("_")}_${Date.now() % 10000}`, type: "color", name: nm,
+        pal: 2, col: [rgb, [0,0,0], [0,0,0]], swatches: [rgb],
+      });
+      document.getElementById("lookColName").value = "";
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
+    });
+    document.getElementById("lookPoolChips").addEventListener("click", (e) => {
+      const id = e.target.dataset.rmLookPool;
+      if (!id || !editingLook) return;
+      editLookPool = editLookPool.filter((x) => x.id !== id);
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
     });
     document.getElementById("saveLookBtn").addEventListener("click", async () => {
       if (!editingLook) return;
@@ -1057,7 +1092,7 @@
             body: JSON.stringify({ ...payload, name: payload.name || dupName }),
           });
         }
-        setToast(`Duplicated look`);
+        setToast("Saved duplicate look");
         closeLookModal();
         render();
       } catch (err) {
@@ -1065,44 +1100,74 @@
       }
     });
 
-    document.getElementById("closeColorRuleModal").addEventListener("click", closeColorRuleModal);
-    document.getElementById("cancelColorRuleBtn").addEventListener("click", closeColorRuleModal);
-    document.getElementById("colorRuleModal").addEventListener("click", (e) => {
-      if (e.target.id === "colorRuleModal") closeColorRuleModal();
+    // ---- Per-Effect Color Pool Modal events ----
+    document.getElementById("closeCpModal").addEventListener("click", closeColorPoolModal);
+    document.getElementById("cancelCpBtn").addEventListener("click", closeColorPoolModal);
+    document.getElementById("colorPoolModal").addEventListener("click", (e) => {
+      if (e.target.id === "colorPoolModal") closeColorPoolModal();
     });
-    document.getElementById("colorRuleEnabled").addEventListener("change", (e) => {
-      document.getElementById("colorRuleListWrap").style.opacity = e.target.checked ? "1" : "0.45";
+    document.getElementById("cpPalAddBtn").addEventListener("click", () => {
+      if (!editingCp) return;
+      const palId = Number(document.getElementById("cpPalAdd").value);
+      const palObj = (editingCp.dev.palettes || []).find((p) => p.id === palId);
+      const cid = `pal_${palId}`;
+      if (!cpDraftPool.some((x) => x.id === cid)) {
+        cpDraftPool.push({
+          id: cid, type: "palette", name: palObj ? palObj.name : `Pal ${palId}`,
+          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], swatches: palObj ? palObj.swatches : [],
+        });
+        renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+      }
     });
-    document.getElementById("colorRuleClearBtn").addEventListener("click", () => {
-      document.querySelectorAll("#colorRuleList input[type=checkbox]").forEach((cb) => { cb.checked = false; });
-      document.getElementById("colorRuleEnabled").checked = true;
-      document.getElementById("colorRuleListWrap").style.opacity = "1";
+    document.getElementById("cpColAddBtn").addEventListener("click", () => {
+      if (!editingCp) return;
+      const hex = document.getElementById("cpColAdd").value;
+      const rgb = hexToRgb(hex);
+      const nm = document.getElementById("cpColName").value.trim() || `Solid ${hex}`;
+      cpDraftPool.push({
+        id: `col_${rgb.join("_")}_${Date.now() % 10000}`, type: "color", name: nm,
+        pal: 2, col: [rgb, [0,0,0], [0,0,0]], swatches: [rgb],
+      });
+      document.getElementById("cpColName").value = "";
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
     });
-    document.getElementById("saveColorRuleBtn").addEventListener("click", async () => {
-      if (!editingColorRule) return;
+    document.getElementById("cpChips").addEventListener("click", (e) => {
+      const id = e.target.dataset.rmCpPool;
+      if (!id || !editingCp) return;
+      cpDraftPool = cpDraftPool.filter((x) => x.id !== id);
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+    });
+    document.getElementById("cpClearBtn").addEventListener("click", () => {
+      if (!editingCp) return;
+      cpDraftPool = [];
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+    });
+    document.getElementById("saveCpBtn").addEventListener("click", async () => {
+      if (!editingCp) return;
       try {
-        const enabled = document.getElementById("colorRuleEnabled").checked;
-        const colorIds = Array.from(document.querySelectorAll("#colorRuleList input[type=checkbox]:checked"))
-          .map((cb) => cb.dataset.poolOpt);
-        const { kind, devId, segId, itemId, sig } = editingColorRule;
+        const cleanPool = cpDraftPool.map(({ id, type, name, pal, col }) => ({ id, type, name, pal, col }));
+        const { kind, devId, segId, itemId, sig } = editingCp;
         if (kind === "look") {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(itemId)}`, {
             method: "PUT",
-            body: JSON.stringify({ use_color_pool: enabled, allowed_color_ids: colorIds }),
+            body: JSON.stringify({ color_pool: cleanPool }),
           });
         } else {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/preset-color-rule`, {
             method: "PUT",
-            body: JSON.stringify({ sig, enabled, color_ids: colorIds }),
+            body: JSON.stringify({ sig, color_pool: cleanPool }),
           });
         }
-        setToast(enabled ? (colorIds.length ? `Restricted to ${colorIds.length} pool color(s)` : "Using full Color Pool") : "Effect keeps its own color");
-        closeColorRuleModal();
+        setToast(cleanPool.length ? `Saved ${cleanPool.length} color(s) for this effect` : "Effect keeps its own color");
+        closeColorPoolModal();
         render();
       } catch (err) {
         setToast(`Error: ${err.message}`);
       }
     });
+
+    loadStatus();
+    setInterval(loadStatus, 5000);
   </script>
 </body>
 </html>

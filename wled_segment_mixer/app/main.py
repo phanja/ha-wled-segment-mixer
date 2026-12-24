@@ -137,14 +137,12 @@ class UpdateLookRequest(BaseModel):
     rev: bool | None = None
     sx: int | None = None
     ix: int | None = None
-    use_color_pool: bool | None = None
-    allowed_color_ids: list[str] | None = None
+    color_pool: list[dict[str, Any]] | None = None
 
 
 class PresetColorRuleRequest(BaseModel):
     sig: str = Field(..., min_length=1)
-    enabled: bool | None = None
-    color_ids: list[str] | None = None
+    color_pool: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DuplicateLookRequest(BaseModel):
@@ -364,7 +362,6 @@ async def set_preset_color_rule(device_id: str, seg_id: int, req: PresetColorRul
         device_id=device_id,
         seg_id=seg_id,
         sig=req.sig,
-        enabled=req.enabled,
-        color_ids=req.color_ids,
+        color_pool=req.color_pool,
     )
     return engine.get_status()

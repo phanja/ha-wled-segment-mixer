@@ -82,10 +82,8 @@ def _default_segment_cfg(enabled: bool = False) -> dict[str, Any]:
         "avoid_neighbor_colors": True,
         # Optional list of neighbor keys ("device_id:seg_id"); empty = auto by physical LED order
         "neighbors": [],
-        # Optional color/palette override pool: [{"id", "type": "palette"|"color", "name", "pal", "col"}]
-        "palette_pool": [],
         # Optional per-effect rules for live presets, keyed by effect signature:
-        # { "<sig>": {"enabled": bool, "color_ids": [str, ...]} }
+        # { "<sig>": {"color_pool": [{"id", "type", "name", "pal", "col"}, ...]} }
         "preset_color_rules": {},
         # Empty list means "auto: all presets in active season where segment is on"
         "presets": [],
@@ -173,7 +171,6 @@ class MixerEngine:
             cfg.setdefault("keep_reverse", False)
             cfg.setdefault("avoid_neighbor_colors", True)
             cfg.setdefault("neighbors", [])
-            cfg.setdefault("palette_pool", [])
             cfg.setdefault("preset_color_rules", {})
             cfg.setdefault("presets", [])
             cfg.setdefault("source_segment_id", None)
@@ -244,6 +241,10 @@ class MixerEngine:
                     (active_season == "All" or e["season"] == active_season) and bool(pseg.get("on", True))
                 )
                 crule = preset_rules.get(e["sig"], {})
+                cpool = [
+                    self._color_option_info(device_id, opt)
+                    for opt in (crule.get("color_pool") or [])
+                ]
                 out.append(
                     {
                         "id": e["pid"],
@@ -269,8 +270,7 @@ class MixerEngine:
                             pseg.get("col", []),
                             snap.get("palx"),
                         ),
-                        "use_color_pool": bool(crule.get("enabled", True)),
-                        "allowed_color_ids": [str(x) for x in (crule.get("color_ids") or [])],
+                        "color_pool": cpool,
                         "pinned": e["pinned"],
                         "in_pool": in_pool,
                         "is_last": rt.get("last_preset_id") == e["pid"],
@@ -329,8 +329,10 @@ class MixerEngine:
             g = groups[sig]
             crule = preset_rules.get(sig, {})
             g["dupe_count"] = len(g["source_ids"])
-            g["use_color_pool"] = bool(crule.get("enabled", True))
-            g["allowed_color_ids"] = [str(x) for x in (crule.get("color_ids") or [])]
+            g["color_pool"] = [
+                self._color_option_info(device_id, opt)
+                for opt in (crule.get("color_pool") or [])
+            ]
             g["in_pool"] = g["pinned"] if selected_ids else (g["in_season"] and g["on"])
             g["is_last"] = (rt.get("last_sig") == sig) or (rt.get("last_preset_id") in g["source_ids"])
             if len(g["seasons"]) > 1:
@@ -583,10 +585,8 @@ class MixerEngine:
                     ix = max(0, min(255, int(updates["ix"])))
                     lk["ix"] = ix
                     raw["ix"] = ix
-                if "use_color_pool" in updates and updates["use_color_pool"] is not None:
-                    lk["use_color_pool"] = bool(updates["use_color_pool"])
-                if "allowed_color_ids" in updates and isinstance(updates["allowed_color_ids"], list):
-                    lk["allowed_color_ids"] = [str(x) for x in updates["allowed_color_ids"]]
+                if "color_pool" in updates and isinstance(updates["color_pool"], list):
+                    lk["color_pool"] = updates["color_pool"]
                 lk["raw"] = raw
                 lk["sig"] = effect_signature(raw)
                 lk["swatches"] = resolve_swatch_colors(
@@ -703,40 +703,25 @@ class MixerEngine:
         device_id: str,
         seg_id: int,
         sig: str,
-        enabled: bool | None = None,
-        color_ids: list[str] | None = None,
+        color_pool: list[dict[str, Any]],
     ) -> dict[str, Any]:
         key = self._seg_key(device_id, seg_id)
         cfg = self.config["segments"].setdefault(key, _default_segment_cfg())
         rules = cfg.setdefault("preset_color_rules", {})
-        rule = dict(rules.get(sig, {"enabled": True, "color_ids": []}))
-        if enabled is not None:
-            rule["enabled"] = bool(enabled)
-        if color_ids is not None:
-            rule["color_ids"] = [str(x) for x in color_ids]
-        rules[sig] = rule
+        rules[sig] = {"color_pool": list(color_pool)}
         self.save_config()
-        return rule
+        return rules[sig]
 
     def _choose_color_option(
         self,
         device_id: str,
         seg_id: int,
-        use_color_pool: bool = True,
-        allowed_color_ids: list[str] | None = None,
+        raw_pool: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any] | None:
-        if not use_color_pool:
+        if not raw_pool:
             return None
         key = self._seg_key(device_id, seg_id)
         seg_cfg = self.config["segments"].get(key, {})
-        raw_pool = seg_cfg.get("palette_pool") or []
-        if not raw_pool:
-            return None
-        if allowed_color_ids:
-            allowed_set = {str(x) for x in allowed_color_ids}
-            raw_pool = [opt for opt in raw_pool if str(opt.get("id")) in allowed_set]
-            if not raw_pool:
-                return None
         pool = [self._color_option_info(device_id, opt) for opt in raw_pool]
         rt = self._get_rt(key)
         last_cid = rt.get("last_color_id")
@@ -778,7 +763,19 @@ class MixerEngine:
         snap = self.snapshots.get(device_id)
         if not dev or not snap:
             raise KeyError(f"Device not synced: {device_id}")
-        color_opt = self._choose_color_option(device_id, seg_id)
+        key = self._seg_key(device_id, seg_id)
+        rt = self._get_rt(key)
+        # Use active/last look or preset's own color pool
+        raw_pool: list[dict[str, Any]] = []
+        last_id = rt.get("last_id")
+        if last_id:
+            lk = next((x for x in self.config.get("looks", {}).get(key, []) if x["id"] == last_id), None)
+            if lk:
+                raw_pool = lk.get("color_pool") or []
+        if not raw_pool and rt.get("last_sig"):
+            seg_cfg = self.config["segments"].get(key, {})
+            raw_pool = (seg_cfg.get("preset_color_rules") or {}).get(rt["last_sig"], {}).get("color_pool") or []
+        color_opt = self._choose_color_option(device_id, seg_id, raw_pool=raw_pool)
         if not color_opt:
             return None
         key = self._seg_key(device_id, seg_id)
@@ -1017,8 +1014,7 @@ class MixerEngine:
             color_override = self._choose_color_option(
                 device_id,
                 seg_id,
-                use_color_pool=bool(lk.get("use_color_pool", True)),
-                allowed_color_ids=lk.get("allowed_color_ids") or None,
+                raw_pool=lk.get("color_pool") or None,
             )
             result = await self.apply_saved_look(device_id, seg_id, choice["id"], color_override=color_override)
         else:
@@ -1026,8 +1022,7 @@ class MixerEngine:
             color_override = self._choose_color_option(
                 device_id,
                 seg_id,
-                use_color_pool=bool(grp.get("use_color_pool", True)),
-                allowed_color_ids=grp.get("allowed_color_ids") or None,
+                raw_pool=grp.get("color_pool") or None,
             )
             result = await self.apply_preset_to_segment(device_id, seg_id, choice["id"], color_override=color_override)
 
@@ -1246,8 +1241,10 @@ class MixerEngine:
                                     snap.get("palx"),
                                 ),
                                 "sources": lk.get("sources", []),
-                                "use_color_pool": bool(lk.get("use_color_pool", True)),
-                                "allowed_color_ids": [str(x) for x in (lk.get("allowed_color_ids") or [])],
+                                "color_pool": [
+                                    self._color_option_info(did, opt)
+                                    for opt in (lk.get("color_pool") or [])
+                                ],
                                 "is_last": rt.get("last_id") == lk["id"] or (
                                     rt.get("last_sig") is not None and rt.get("last_sig") == lk.get("sig")
                                 ),
