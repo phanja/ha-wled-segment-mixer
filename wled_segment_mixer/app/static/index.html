@@ -283,6 +283,17 @@
           <button type="button" id="lookColAddBtn" class="secondary tiny">+ Solid</button>
         </div>
       </div>
+      <div class="pool-box">
+        <div class="row space">
+          <strong style="font-size: 0.82rem;">Send copy to another segment</strong>
+          <span class="seg-meta">Uses your edits above (original stays unchanged)</span>
+        </div>
+        <div class="row">
+          <select id="sendLookTarget" class="small" style="flex: 1;"></select>
+          <button type="button" id="sendLookBtn" class="secondary tiny">Send Copy</button>
+          <button type="button" id="sendLookApplyBtn" class="tiny">Send &amp; Apply</button>
+        </div>
+      </div>
       <div class="row space" style="margin-top: 4px;">
         <button id="dupLookBtn" class="secondary">Save as Duplicate</button>
         <div class="row">
@@ -462,6 +473,20 @@
       document.getElementById("lookPalAdd").innerHTML = (dev.palettes || [])
         .filter((p) => p.id >= 6 || p.id === 1)
         .map((p) => `<option value="${p.id}">${p.id}: ${esc(p.name)}</option>`).join("");
+
+      const targetOptions = [];
+      for (const d of state.devices || []) {
+        for (const s of d.segments || []) {
+          if (d.id === devId && s.live.id === segId) continue;
+          const val = `${d.id}::${s.live.id}`;
+          targetOptions.push(`<option value="${esc(val)}">${esc(d.name)} — ${esc(s.live.name)} (#${s.live.id})</option>`);
+        }
+      }
+      document.getElementById("sendLookTarget").innerHTML = targetOptions.length
+        ? targetOptions.join("")
+        : `<option value="">No other segments available</option>`;
+      document.getElementById("sendLookBtn").disabled = !targetOptions.length;
+      document.getElementById("sendLookApplyBtn").disabled = !targetOptions.length;
 
       for (let i = 0; i < 3; i++) {
         const c = (lk.col && lk.col[i]) ? lk.col[i] : [0, 0, 0];
@@ -1059,6 +1084,36 @@
       editLookPool = editLookPool.filter((x) => x.id !== id);
       renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
     });
+    async function handleSendLook(applyNow) {
+      if (!editingLook) return;
+      const targetVal = document.getElementById("sendLookTarget").value;
+      if (!targetVal || !targetVal.includes("::")) return;
+      const [dstDevId, dstSegIdStr] = targetVal.split("::");
+      const dstSegId = Number(dstSegIdStr);
+      try {
+        const payload = collectModalPayload();
+        const res = await api(`api/segments/${encodeURIComponent(editingLook.devId)}/${editingLook.segId}/looks/${encodeURIComponent(editingLook.lookId)}/send`, {
+          method: "POST",
+          body: JSON.stringify({
+            ...payload,
+            dst_device_id: dstDevId,
+            dst_seg_id: dstSegId,
+            apply_now: applyNow,
+          }),
+        });
+        state = res.status;
+        // Expand destination segment and switch it to Saved Looks so user sees it right away
+        expandedSegs.add(`${dstDevId}:${dstSegId}`);
+        setToast(applyNow ? `Sent & applied to segment #${dstSegId}` : `Copied look to segment #${dstSegId} (Saved Looks)`);
+        closeLookModal();
+        render();
+      } catch (err) {
+        setToast(`Error: ${err.message}`);
+      }
+    }
+    document.getElementById("sendLookBtn").addEventListener("click", () => handleSendLook(false));
+    document.getElementById("sendLookApplyBtn").addEventListener("click", () => handleSendLook(true));
+
     document.getElementById("saveLookBtn").addEventListener("click", async () => {
       if (!editingLook) return;
       try {

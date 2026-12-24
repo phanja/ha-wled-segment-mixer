@@ -149,6 +149,20 @@ class DuplicateLookRequest(BaseModel):
     name: str | None = None
 
 
+class SendLookRequest(BaseModel):
+    dst_device_id: str = Field(..., min_length=1)
+    dst_seg_id: int
+    apply_now: bool = False
+    name: str | None = None
+    season: str | None = None
+    pal: int | None = None
+    col: list[list[int]] | None = None
+    rev: bool | None = None
+    sx: int | None = None
+    ix: int | None = None
+    color_pool: list[dict[str, Any]] | None = None
+
+
 class SoloRequest(BaseModel):
     step_immediately: bool = True
 
@@ -341,6 +355,26 @@ async def duplicate_look(device_id: str, seg_id: int, look_id: str, req: Duplica
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return engine.get_status()
+
+
+@app.post("/api/segments/{device_id}/{seg_id}/looks/{look_id}/send")
+async def send_look_to_segment(device_id: str, seg_id: int, look_id: str, req: SendLookRequest):
+    overrides = req.model_dump(exclude={"dst_device_id", "dst_seg_id", "apply_now"}, exclude_none=True)
+    try:
+        result = await engine.copy_look_to_segment(
+            src_device_id=device_id,
+            src_seg_id=seg_id,
+            look_id=look_id,
+            dst_device_id=req.dst_device_id,
+            dst_seg_id=req.dst_seg_id,
+            overrides=overrides,
+            apply_now=req.apply_now,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"result": result, "status": engine.get_status()}
 
 
 @app.post("/api/segments/{device_id}/{seg_id}/next-color")

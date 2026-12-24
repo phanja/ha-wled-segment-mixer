@@ -613,6 +613,109 @@ class MixerEngine:
         self.save_config()
         return copy
 
+    async def copy_look_to_segment(
+        self,
+        src_device_id: str,
+        src_seg_id: int,
+        look_id: str,
+        dst_device_id: str,
+        dst_seg_id: int,
+        overrides: dict[str, Any] | None = None,
+        apply_now: bool = False,
+    ) -> dict[str, Any]:
+        src_key = self._seg_key(src_device_id, src_seg_id)
+        src_library = self.config.get("looks", {}).get(src_key, [])
+        src = next((lk for lk in src_library if lk["id"] == look_id), None)
+        if not src:
+            raise KeyError(f"Look '{look_id}' not found")
+
+        dst_dev = self._get_device(dst_device_id)
+        dst_snap = self.snapshots.get(dst_device_id)
+        if not dst_dev or not dst_snap:
+            raise KeyError(f"Destination device not synced: {dst_device_id}")
+        if not any(s["id"] == dst_seg_id for s in dst_snap.get("live_segments", [])):
+            raise KeyError(f"Destination segment #{dst_seg_id} not found on {dst_dev['name']}")
+
+        src_dev = self._get_device(src_device_id)
+        src_snap = self.snapshots.get(src_device_id)
+        src_seg_name = (
+            next((s["name"] for s in src_snap["live_segments"] if s["id"] == src_seg_id), f"Seg {src_seg_id}")
+            if src_snap
+            else f"Seg {src_seg_id}"
+        )
+        dst_seg_name = next((s["name"] for s in dst_snap["live_segments"] if s["id"] == dst_seg_id), f"Seg {dst_seg_id}")
+
+        copy = json.loads(json.dumps(src))
+        updates = overrides or {}
+        if "name" in updates and str(updates["name"]).strip():
+            copy["name"] = str(updates["name"]).strip()
+        if "season" in updates and str(updates["season"]).strip():
+            copy["season"] = str(updates["season"]).strip()
+        raw = dict(copy.get("raw", {}))
+        if "pal" in updates and updates["pal"] is not None:
+            pal_id = int(updates["pal"])
+            copy["pal"] = pal_id
+            raw["pal"] = pal_id
+            if 0 <= pal_id < len(dst_snap.get("palettes", [])):
+                copy["pal_name"] = dst_snap["palettes"][pal_id]
+        if "col" in updates and isinstance(updates["col"], list):
+            norm_col = [
+                [max(0, min(255, int(c[0]))), max(0, min(255, int(c[1]))), max(0, min(255, int(c[2])))]
+                for c in updates["col"][:3]
+                if isinstance(c, (list, tuple)) and len(c) >= 3
+            ]
+            while len(norm_col) < 3:
+                norm_col.append([0, 0, 0])
+            copy["col"] = norm_col
+            raw["col"] = norm_col
+        if "rev" in updates and updates["rev"] is not None:
+            rev = bool(updates["rev"])
+            copy["rev"] = rev
+            raw["rev"] = rev
+        if "sx" in updates and updates["sx"] is not None:
+            sx = max(0, min(255, int(updates["sx"])))
+            copy["sx"] = sx
+            raw["sx"] = sx
+        if "ix" in updates and updates["ix"] is not None:
+            ix = max(0, min(255, int(updates["ix"])))
+            copy["ix"] = ix
+            raw["ix"] = ix
+        if "color_pool" in updates and isinstance(updates["color_pool"], list):
+            copy["color_pool"] = list(updates["color_pool"])
+
+        copy["raw"] = raw
+        copy["sig"] = effect_signature(raw)
+        copy["swatches"] = resolve_swatch_colors(
+            int(copy.get("pal", 0)),
+            str(copy.get("fx_name", "")),
+            copy.get("col", []),
+            dst_snap.get("palx"),
+        )
+        # Re-map effect name if crossing WLED versions (e.g. 0.15.x <-> 16.0.x)
+        fx_id = int(copy.get("fx", 0))
+        if 0 <= fx_id < len(dst_snap.get("effects", [])):
+            copy["fx_name"] = dst_snap["effects"][fx_id]
+        copy["id"] = f"lk_{copy['sig']}_{int(time.time() * 1000) % 1000000}"
+        copy["enabled"] = True
+        origin_tag = (
+            f"from {src_seg_name}"
+            if src_device_id == dst_device_id
+            else f"from {src_dev['name'] if src_dev else src_device_id} / {src_seg_name}"
+        )
+        copy["sources"] = [origin_tag]
+
+        dst_key = self._seg_key(dst_device_id, dst_seg_id)
+        self.config.setdefault("looks", {}).setdefault(dst_key, []).append(copy)
+        # Ensure destination segment exists in config
+        self.config["segments"].setdefault(dst_key, _default_segment_cfg())
+        self.save_config()
+        self._log(f"Copied look '{copy['name']}' {origin_tag} -> {dst_dev['name']} / {dst_seg_name}")
+
+        applied = None
+        if apply_now:
+            applied = await self.apply_saved_look(dst_device_id, dst_seg_id, copy["id"])
+        return {"look": copy, "applied": applied}
+
     # ---------- Color Pool & Neighbor Avoidance ----------
 
     def _resolve_neighbor_keys(self, device_id: str, seg_id: int) -> list[str]:
