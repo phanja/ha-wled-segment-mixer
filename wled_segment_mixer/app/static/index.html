@@ -135,6 +135,7 @@
     }
     .cp-chip button { background: transparent; border: none; color: var(--muted); padding: 0 2px; font-size: 0.85rem; }
     .cp-chip button:hover { color: var(--red); }
+    .cp-bri { width: 52px !important; padding: 1px 4px !important; font-size: 0.72rem !important; border-radius: 5px !important; }
     .slot-box {
       display: inline-flex;
       align-items: center;
@@ -275,11 +276,13 @@
         <div id="lookPoolChips" class="row"></div>
         <div class="row">
           <select id="lookPalAdd" class="small" style="flex: 1;"></select>
+          <input type="number" id="lookPalBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
           <button type="button" id="lookPalAddBtn" class="secondary tiny">+ Palette</button>
         </div>
         <div class="row">
           <input type="color" id="lookColAdd" value="#c30f16" />
           <input type="text" id="lookColName" placeholder="Color name (e.g. Red)" style="flex: 1; padding: 4px 8px; font-size: 0.78rem;" />
+          <input type="number" id="lookColBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
           <button type="button" id="lookColAddBtn" class="secondary tiny">+ Solid</button>
         </div>
       </div>
@@ -320,11 +323,13 @@
         <div id="cpChips" class="row"></div>
         <div class="row">
           <select id="cpPalAdd" class="small" style="flex: 1;"></select>
+          <input type="number" id="cpPalBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
           <button type="button" id="cpPalAddBtn" class="secondary tiny">+ Palette</button>
         </div>
         <div class="row">
           <input type="color" id="cpColAdd" value="#c30f16" />
           <input type="text" id="cpColName" placeholder="Color name (e.g. Red)" style="flex: 1; padding: 4px 8px; font-size: 0.78rem;" />
+          <input type="number" id="cpColBri" min="1" max="255" placeholder="bri" title="Optional brightness (1–255); blank keeps segment brightness" style="width: 60px;" />
           <button type="button" id="cpColAddBtn" class="secondary tiny">+ Solid</button>
         </div>
       </div>
@@ -418,9 +423,25 @@
       return dev.segments.find((s) => s.live.id === segId) || null;
     }
 
-    function renderPoolChips(containerEl, hintEl, pool, dev, removeHandlerAttr) {
+    function parseOptBri(val) {
+      if (val === null || val === undefined || String(val).trim() === "") return null;
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(1, Math.min(255, Math.round(n)));
+    }
+
+    function cleanPoolForSave(pool) {
+      return pool.map(({ id, type, name, pal, col, bri }) => {
+        const out = { id, type, name, pal, col };
+        const parsed = parseOptBri(bri);
+        if (parsed !== null) out.bri = parsed;
+        return out;
+      });
+    }
+
+    function renderPoolChips(containerEl, hintEl, pool, dev, removeHandlerAttr, briHandlerAttr) {
       hintEl.textContent = pool.length
-        ? `${pool.length} color${pool.length === 1 ? "" : "s"} in pool (avoids matching neighbors)`
+        ? `${pool.length} color${pool.length === 1 ? "" : "s"} in pool (optional bri overrides Keep bri)`
         : "Empty = keeps default palette/colors";
       containerEl.innerHTML = pool.map((opt) => {
         let sw = opt.swatches;
@@ -432,10 +453,13 @@
             sw = opt.col ? [opt.col[0]] : [];
           }
         }
+        const briVal = (opt.bri !== null && opt.bri !== undefined) ? opt.bri : "";
         return `
           <span class="cp-chip">
             ${swatchDots(sw, opt.col)}
             <span>${esc(opt.name || opt.pal_name || `Pal ${opt.pal}`)}</span>
+            <span class="seg-meta">@</span>
+            <input type="number" class="cp-bri" min="1" max="255" placeholder="auto" value="${esc(briVal)}" title="Optional brightness (1–255); blank keeps segment brightness" ${briHandlerAttr}="${esc(opt.id)}" />
             <button type="button" ${removeHandlerAttr}="${esc(opt.id)}" title="Remove">×</button>
           </span>
         `;
@@ -450,14 +474,49 @@
       btn.textContent = on ? "On" : "Off";
     }
 
+    function buildDefaultPoolEntry(item, dev) {
+      const palId = Number(item.pal ?? 0);
+      const palObj = (dev?.palettes || []).find((p) => p.id === palId);
+      const isPalette = palId >= 6 || palId === 1;
+      const col = Array.isArray(item.col) && item.col.length ? item.col : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      const sw = (item.swatches && item.swatches.length)
+        ? item.swatches
+        : (isPalette && palObj ? palObj.swatches : col.slice(0, 3).filter(isNonBlack));
+      if (isPalette) {
+        return {
+          id: `pal_${palId}`,
+          type: "palette",
+          name: item.pal_name || (palObj ? palObj.name : `Pal ${palId}`),
+          pal: palId,
+          col: [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+          bri: null,
+          swatches: sw,
+        };
+      }
+      return {
+        id: `default_${palId}`,
+        type: "color",
+        name: `${item.pal_name || "Default"} (main)`,
+        pal: palId,
+        col,
+        bri: null,
+        swatches: sw,
+      };
+    }
+
+    function ensureMainColorSeeded(pool, defaultEntry) {
+      if (!defaultEntry || pool.length > 0) return;
+      pool.push({ ...defaultEntry });
+    }
+
     function openLookModal(devId, segId, lookId) {
       const dev = state.devices.find((d) => d.id === devId);
       const entry = getSegEntry(devId, segId);
       const lk = entry && (entry.saved_looks || []).find((x) => x.id === lookId);
       if (!dev || !lk) return;
-      editingLook = { devId, segId, lookId, dev };
+      editingLook = { devId, segId, lookId, dev, defaultEntry: buildDefaultPoolEntry(lk, dev) };
       editLookPool = (lk.color_pool || []).map((x) => ({
-        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, swatches: x.swatches || [],
+        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, bri: x.bri ?? null, swatches: x.swatches || [],
       }));
 
       document.getElementById("editLookName").value = lk.name;
@@ -501,7 +560,8 @@
         document.getElementById("lookPoolHint"),
         editLookPool,
         dev,
-        "data-rm-look-pool"
+        "data-rm-look-pool",
+        "data-bri-look-pool"
       );
       document.getElementById("lookModal").classList.add("open");
     }
@@ -521,7 +581,7 @@
         pal: Number(document.getElementById("editLookPal").value),
         col,
         rev: document.getElementById("editLookRev").checked,
-        color_pool: editLookPool.map(({ id, type, name, pal, col: c }) => ({ id, type, name, pal, col: c })),
+        color_pool: cleanPoolForSave(editLookPool),
       };
     }
 
@@ -533,9 +593,9 @@
         ? (entry.saved_looks || []).find((x) => x.id === itemId)
         : (entry.preset_looks || []).find((x) => x.sig === sig || x.id === itemId);
       if (!item) return;
-      editingCp = { kind, devId, segId, itemId, sig, dev };
+      editingCp = { kind, devId, segId, itemId, sig, dev, defaultEntry: buildDefaultPoolEntry(item, dev) };
       cpDraftPool = (item.color_pool || []).map((x) => ({
-        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, swatches: x.swatches || [],
+        id: x.id, type: x.type, name: x.name, pal: x.pal, col: x.col, bri: x.bri ?? null, swatches: x.swatches || [],
       }));
       document.getElementById("cpTitle").textContent = `${label} · ${item.fx_name} (default: ${item.pal_name})`;
       document.getElementById("cpPalAdd").innerHTML = (dev.palettes || [])
@@ -546,7 +606,8 @@
         document.getElementById("cpHint"),
         cpDraftPool,
         dev,
-        "data-rm-cp-pool"
+        "data-rm-cp-pool",
+        "data-bri-cp-pool"
       );
       document.getElementById("colorPoolModal").classList.add("open");
     }
@@ -568,7 +629,10 @@
 
     function poolPreviewHtml(pool) {
       if (!pool || !pool.length) return "";
-      const labels = pool.map((o) => `${swatchDots(o.swatches, o.col)}<span>${esc(o.name || o.pal_name)}</span>`).join(" ");
+      const labels = pool.map((o) => {
+        const briTag = (o.bri !== null && o.bri !== undefined) ? ` @${o.bri}` : "";
+        return `${swatchDots(o.swatches, o.col)}<span>${esc(o.name || o.pal_name)}${briTag}</span>`;
+      }).join(" ");
       return `<div class="pcard-pool-preview">${labels}</div>`;
     }
 
@@ -1061,34 +1125,49 @@
     });
     document.getElementById("lookPalAddBtn").addEventListener("click", () => {
       if (!editingLook) return;
+      ensureMainColorSeeded(editLookPool, editingLook.defaultEntry);
       const palId = Number(document.getElementById("lookPalAdd").value);
+      const bri = parseOptBri(document.getElementById("lookPalBri").value);
       const palObj = (editingLook.dev.palettes || []).find((p) => p.id === palId);
       const cid = `pal_${palId}`;
-      if (!editLookPool.some((x) => x.id === cid)) {
+      const existing = editLookPool.find((x) => x.id === cid);
+      if (existing) {
+        if (bri !== null) existing.bri = bri;
+      } else {
         editLookPool.push({
           id: cid, type: "palette", name: palObj ? palObj.name : `Pal ${palId}`,
-          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], swatches: palObj ? palObj.swatches : [],
+          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], bri, swatches: palObj ? palObj.swatches : [],
         });
-        renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
       }
+      document.getElementById("lookPalBri").value = "";
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool", "data-bri-look-pool");
     });
     document.getElementById("lookColAddBtn").addEventListener("click", () => {
       if (!editingLook) return;
+      ensureMainColorSeeded(editLookPool, editingLook.defaultEntry);
       const hex = document.getElementById("lookColAdd").value;
       const rgb = hexToRgb(hex);
+      const bri = parseOptBri(document.getElementById("lookColBri").value);
       const nm = document.getElementById("lookColName").value.trim() || `Solid ${hex}`;
       editLookPool.push({
         id: `col_${rgb.join("_")}_${Date.now() % 10000}`, type: "color", name: nm,
-        pal: 2, col: [rgb, [0,0,0], [0,0,0]], swatches: [rgb],
+        pal: 2, col: [rgb, [0,0,0], [0,0,0]], bri, swatches: [rgb],
       });
       document.getElementById("lookColName").value = "";
-      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
+      document.getElementById("lookColBri").value = "";
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool", "data-bri-look-pool");
+    });
+    document.getElementById("lookPoolChips").addEventListener("input", (e) => {
+      const id = e.target.dataset.briLookPool;
+      if (!id) return;
+      const item = editLookPool.find((x) => x.id === id);
+      if (item) item.bri = parseOptBri(e.target.value);
     });
     document.getElementById("lookPoolChips").addEventListener("click", (e) => {
       const id = e.target.dataset.rmLookPool;
       if (!id || !editingLook) return;
       editLookPool = editLookPool.filter((x) => x.id !== id);
-      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool");
+      renderPoolChips(document.getElementById("lookPoolChips"), document.getElementById("lookPoolHint"), editLookPool, editingLook.dev, "data-rm-look-pool", "data-bri-look-pool");
     });
     async function handleSendLook(applyNow) {
       if (!editingLook) return;
@@ -1174,44 +1253,59 @@
     });
     document.getElementById("cpPalAddBtn").addEventListener("click", () => {
       if (!editingCp) return;
+      ensureMainColorSeeded(cpDraftPool, editingCp.defaultEntry);
       const palId = Number(document.getElementById("cpPalAdd").value);
+      const bri = parseOptBri(document.getElementById("cpPalBri").value);
       const palObj = (editingCp.dev.palettes || []).find((p) => p.id === palId);
       const cid = `pal_${palId}`;
-      if (!cpDraftPool.some((x) => x.id === cid)) {
+      const existing = cpDraftPool.find((x) => x.id === cid);
+      if (existing) {
+        if (bri !== null) existing.bri = bri;
+      } else {
         cpDraftPool.push({
           id: cid, type: "palette", name: palObj ? palObj.name : `Pal ${palId}`,
-          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], swatches: palObj ? palObj.swatches : [],
+          pal: palId, col: [[0,0,0],[0,0,0],[0,0,0]], bri, swatches: palObj ? palObj.swatches : [],
         });
-        renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
       }
+      document.getElementById("cpPalBri").value = "";
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool", "data-bri-cp-pool");
     });
     document.getElementById("cpColAddBtn").addEventListener("click", () => {
       if (!editingCp) return;
+      ensureMainColorSeeded(cpDraftPool, editingCp.defaultEntry);
       const hex = document.getElementById("cpColAdd").value;
       const rgb = hexToRgb(hex);
+      const bri = parseOptBri(document.getElementById("cpColBri").value);
       const nm = document.getElementById("cpColName").value.trim() || `Solid ${hex}`;
       cpDraftPool.push({
         id: `col_${rgb.join("_")}_${Date.now() % 10000}`, type: "color", name: nm,
-        pal: 2, col: [rgb, [0,0,0], [0,0,0]], swatches: [rgb],
+        pal: 2, col: [rgb, [0,0,0], [0,0,0]], bri, swatches: [rgb],
       });
       document.getElementById("cpColName").value = "";
-      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+      document.getElementById("cpColBri").value = "";
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool", "data-bri-cp-pool");
+    });
+    document.getElementById("cpChips").addEventListener("input", (e) => {
+      const id = e.target.dataset.briCpPool;
+      if (!id) return;
+      const item = cpDraftPool.find((x) => x.id === id);
+      if (item) item.bri = parseOptBri(e.target.value);
     });
     document.getElementById("cpChips").addEventListener("click", (e) => {
       const id = e.target.dataset.rmCpPool;
       if (!id || !editingCp) return;
       cpDraftPool = cpDraftPool.filter((x) => x.id !== id);
-      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool", "data-bri-cp-pool");
     });
     document.getElementById("cpClearBtn").addEventListener("click", () => {
       if (!editingCp) return;
       cpDraftPool = [];
-      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool");
+      renderPoolChips(document.getElementById("cpChips"), document.getElementById("cpHint"), cpDraftPool, editingCp.dev, "data-rm-cp-pool", "data-bri-cp-pool");
     });
     document.getElementById("saveCpBtn").addEventListener("click", async () => {
       if (!editingCp) return;
       try {
-        const cleanPool = cpDraftPool.map(({ id, type, name, pal, col }) => ({ id, type, name, pal, col }));
+        const cleanPool = cleanPoolForSave(cpDraftPool);
         const { kind, devId, segId, itemId, sig } = editingCp;
         if (kind === "look") {
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}/looks/${encodeURIComponent(itemId)}`, {

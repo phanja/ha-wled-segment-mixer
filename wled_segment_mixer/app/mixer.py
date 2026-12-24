@@ -757,11 +757,14 @@ class MixerEngine:
         col = opt.get("col") or [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
         swatches = resolve_swatch_colors(pal_id, "", col, snap.get("palx") if snap else None)
         fam = classify_color_family(pal_id, pal_name if opt.get("type") == "palette" else str(opt.get("name", "")), swatches)
+        raw_bri = opt.get("bri")
+        bri = max(1, min(255, int(raw_bri))) if raw_bri not in (None, "") else None
         return {
             **opt,
             "pal": pal_id,
             "pal_name": pal_name,
             "col": col,
+            "bri": bri,
             "swatches": swatches,
             "family": fam["family"],
             "is_solid": fam["is_solid"],
@@ -859,6 +862,8 @@ class MixerEngine:
         merged["pal"] = int(color_opt["pal"])
         if color_opt.get("type") == "color" or int(color_opt["pal"]) in (0, 2, 3, 4, 5):
             merged["col"] = color_opt["col"]
+        if color_opt.get("bri") not in (None, ""):
+            merged["bri"] = max(1, min(255, int(color_opt["bri"])))
         return merged
 
     async def step_color_only(self, device_id: str, seg_id: int) -> dict[str, Any] | None:
@@ -893,6 +898,8 @@ class MixerEngine:
                 live["pal_name"] = color_opt["pal_name"]
                 if "col" in patch:
                     live["col"] = patch["col"]
+                if "bri" in patch:
+                    live["bri"] = int(patch["bri"])
                 live["swatches"] = color_opt["swatches"]
                 break
         snap["pl"] = -1
@@ -940,6 +947,8 @@ class MixerEngine:
             effective_look["pal_name"] = color_override["pal_name"]
             if "col" in patch:
                 effective_look["col"] = patch["col"]
+            if "bri" in patch:
+                effective_look["bri"] = int(patch["bri"])
             effective_look["swatches"] = color_override["swatches"]
 
         async with self._get_lock(device_id):
@@ -950,7 +959,7 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, effective_look, keep_bri, keep_rev)
+        self._update_cached_live(snap, seg_id, effective_look, keep_bri and ("bri" not in patch), keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = look["id"]
         rt["last_sig"] = look.get("sig")
@@ -1065,6 +1074,8 @@ class MixerEngine:
             effective_pseg["pal_name"] = color_override["pal_name"]
             if "col" in patch:
                 effective_pseg["col"] = patch["col"]
+            if "bri" in patch:
+                effective_pseg["bri"] = int(patch["bri"])
             effective_pseg["swatches"] = color_override["swatches"]
 
         async with self._get_lock(device_id):
@@ -1075,7 +1086,7 @@ class MixerEngine:
                 ensure_power_on=not snap.get("on", True),
             )
 
-        self._update_cached_live(snap, seg_id, effective_pseg, keep_bri, keep_rev)
+        self._update_cached_live(snap, seg_id, effective_pseg, keep_bri and ("bri" not in patch), keep_rev)
         rt = self._get_rt(key)
         rt["last_id"] = preset["id"]
         rt["last_sig"] = _sig_for_pseg(pseg)
