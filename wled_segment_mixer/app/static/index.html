@@ -343,6 +343,7 @@
     const toast = document.getElementById("toast");
     const expandedSegs = new Set();
     const showAllSeasons = new Set();
+    const viewTabOverride = new Map(); // segKey -> "live" | "saved" (UI view only)
 
     let editingLook = null;
     let editLookPool = [];
@@ -689,6 +690,8 @@
             const segKey = `${dev.id}:${live.id}`;
             const isOpen = expandedSegs.has(segKey);
             const useSaved = Boolean(cfg.use_saved_looks);
+            const activeTab = viewTabOverride.get(segKey) || (useSaved ? "saved" : "live");
+            const viewingSaved = activeTab === "saved";
             const hasPins = (cfg.presets || []).length > 0;
             const showingAll = showAllSeasons.has(segKey) || state.active_season === "All";
             const dueIn = rt.next_change_at ? Math.max(0, Math.round(rt.next_change_at - Date.now() / 1000)) : null;
@@ -716,7 +719,7 @@
               const neighborText = (entry.neighbor_infos || []).length
                 ? `(${entry.neighbor_infos.map((n) => esc(n.name)).join(", ")})`
                 : "";
-              const gridHtml = useSaved
+              const gridHtml = viewingSaved
                 ? (visibleSaved.length
                     ? visibleSaved.map((lk) => renderSavedLookCard(dev.id, live.id, lk)).join("")
                     : `<div class="sub">No saved looks yet for ${esc(showingAll ? "any season" : state.active_season)}. Click <strong>Save Unique Looks</strong> to capture them from WLED presets.</div>`)
@@ -745,13 +748,13 @@
                 </div>
                 <div class="preset-toolbar">
                   <div class="row">
-                    <button class="secondary small ${!useSaved ? "active-tab" : ""}" data-action="set-source" data-mode="live" data-dev="${esc(dev.id)}" data-seg="${live.id}">Live Presets (${visiblePresets.length})</button>
-                    <button class="secondary small ${useSaved ? "active-tab" : ""}" data-action="set-source" data-mode="saved" data-dev="${esc(dev.id)}" data-seg="${live.id}">Saved Looks (${allSavedLooks.length})</button>
+                    <button class="secondary small ${!viewingSaved ? "active-tab" : ""}" data-action="set-source" data-mode="live" data-dev="${esc(dev.id)}" data-seg="${live.id}">Live Presets (${visiblePresets.length})</button>
+                    <button class="secondary small ${viewingSaved ? "active-tab" : ""}" data-action="set-source" data-mode="saved" data-dev="${esc(dev.id)}" data-seg="${live.id}">Saved Looks (${allSavedLooks.length})</button>
                     <button class="small" data-action="capture-looks" data-dev="${esc(dev.id)}" data-seg="${live.id}">Save Unique Looks</button>
                   </div>
                   <div class="row">
                     ${state.active_season !== "All" ? `<button class="secondary small" data-action="toggle-all-seasons" data-dev="${esc(dev.id)}" data-seg="${live.id}">${showAllSeasons.has(segKey) ? `Only ${esc(state.active_season)}` : "Show all seasons"}</button>` : ""}
-                    ${!useSaved ? `
+                    ${!viewingSaved ? `
                       <button class="secondary small" data-action="select-all-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Select All</button>
                       <button class="secondary small" data-action="clear-all-presets" data-dev="${esc(dev.id)}" data-seg="${live.id}">Clear</button>
                       ${hasPins ? `<button class="secondary small" data-action="reset-auto" data-dev="${esc(dev.id)}" data-seg="${live.id}">Reset Auto</button>` : ""}
@@ -916,9 +919,11 @@
           else showAllSeasons.add(key);
           render();
         } else if (action === "set-source") {
+          const mode = el.dataset.mode === "saved" ? "saved" : "live";
+          viewTabOverride.set(`${devId}:${segId}`, mode);
           state = await api(`api/segments/${encodeURIComponent(devId)}/${segId}`, {
             method: "PUT",
-            body: JSON.stringify({ use_saved_looks: el.dataset.mode === "saved" }),
+            body: JSON.stringify({ use_saved_looks: mode === "saved" }),
           });
           render();
         } else if (action === "capture-looks") {
@@ -926,6 +931,7 @@
             method: "POST",
             body: JSON.stringify({ season: state.active_season, include_off: false, switch_to_saved: true }),
           });
+          viewTabOverride.set(`${devId}:${segId}`, "saved");
           state = res.status;
           setToast(`Saved looks: +${res.result.added} new, ${res.result.merged} merged (${res.result.total} total)`);
           render();
@@ -1102,9 +1108,14 @@
           }),
         });
         state = res.status;
-        // Expand destination segment and switch it to Saved Looks so user sees it right away
-        expandedSegs.add(`${dstDevId}:${dstSegId}`);
-        setToast(applyNow ? `Sent & applied to segment #${dstSegId}` : `Copied look to segment #${dstSegId} (Saved Looks)`);
+        // Expand destination segment, show Saved Looks tab (UI only — won't interrupt its live pool), and show all seasons if needed
+        const dstKey = `${dstDevId}:${dstSegId}`;
+        expandedSegs.add(dstKey);
+        viewTabOverride.set(dstKey, "saved");
+        if (payload.season && state.active_season !== "All" && payload.season !== state.active_season) {
+          showAllSeasons.add(dstKey);
+        }
+        setToast(applyNow ? `Sent & applied to segment #${dstSegId} (Saved Looks tab)` : `Copied look to segment #${dstSegId} → Saved Looks tab`);
         closeLookModal();
         render();
       } catch (err) {
