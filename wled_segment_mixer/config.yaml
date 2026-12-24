@@ -1,5 +1,5 @@
 name: "WLED Segment Mixer"
-version: "0.5.0"
+version: "0.6.0"
 slug: "wled_segment_mixer"
 description: "Independently cycle presets per WLED segment across one or more controllers without overwriting other segments."
 arch:

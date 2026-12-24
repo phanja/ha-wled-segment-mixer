@@ -137,6 +137,14 @@ class UpdateLookRequest(BaseModel):
     rev: bool | None = None
     sx: int | None = None
     ix: int | None = None
+    use_color_pool: bool | None = None
+    allowed_color_ids: list[str] | None = None
+
+
+class PresetColorRuleRequest(BaseModel):
+    sig: str = Field(..., min_length=1)
+    enabled: bool | None = None
+    color_ids: list[str] | None = None
 
 
 class DuplicateLookRequest(BaseModel):
@@ -348,3 +356,15 @@ async def step_segment_color(device_id: str, seg_id: int):
     if result is None:
         raise HTTPException(status_code=400, detail="Add at least one palette/color to this segment's Color Pool first.")
     return {"result": result, "status": engine.get_status()}
+
+
+@app.put("/api/segments/{device_id}/{seg_id}/preset-color-rule")
+async def set_preset_color_rule(device_id: str, seg_id: int, req: PresetColorRuleRequest):
+    engine.set_preset_color_rule(
+        device_id=device_id,
+        seg_id=seg_id,
+        sig=req.sig,
+        enabled=req.enabled,
+        color_ids=req.color_ids,
+    )
+    return engine.get_status()
