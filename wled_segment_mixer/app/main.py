@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.mixer import MixerEngine
+from app.wled import close_http_client
 
 STATIC_DIR = Path(__file__).parent / "static"
 engine = MixerEngine()
@@ -78,6 +79,7 @@ async def lifespan(_app: FastAPI):
         stdin_task.cancel()
         sync_task.cancel()
         await engine.stop_background_loop()
+        await close_http_client()
 
 
 app = FastAPI(title="WLED Segment Mixer", lifespan=lifespan)

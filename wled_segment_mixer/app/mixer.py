@@ -1473,18 +1473,21 @@ class MixerEngine:
 
             palettes_out: list[dict[str, Any]] = []
             if snap:
-                for pal_id, pal_name in enumerate(snap.get("palettes", [])):
-                    sw = resolve_swatch_colors(pal_id, "", [], snap.get("palx")) if pal_id >= 6 or pal_id == 1 else []
-                    fam = classify_color_family(pal_id, pal_name, sw)
-                    palettes_out.append(
-                        {
-                            "id": pal_id,
-                            "name": pal_name,
-                            "swatches": sw,
-                            "family": fam["family"],
-                            "is_solid": fam["is_solid"],
-                        }
-                    )
+                if "palettes_out" in snap:
+                    palettes_out = snap["palettes_out"]
+                else:
+                    for pal_id, pal_name in enumerate(snap.get("palettes", [])):
+                        sw = resolve_swatch_colors(pal_id, "", [], snap.get("palx")) if pal_id >= 6 or pal_id == 1 else []
+                        fam = classify_color_family(pal_id, pal_name, sw)
+                        palettes_out.append(
+                            {
+                                "id": pal_id,
+                                "name": pal_name,
+                                "swatches": sw,
+                                "family": fam["family"],
+                                "is_solid": fam["is_solid"],
+                            }
+                        )
 
             devices_out.append(
                 {

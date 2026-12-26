@@ -10,6 +10,27 @@ from typing import Any
 
 import httpx
 
+_http_client: httpx.AsyncClient | None = None
+
+
+def _get_client(timeout: float = 6.0) -> httpx.AsyncClient:
+    """Return a shared keep-alive httpx client to avoid per-tick TCP handshakes."""
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            timeout=timeout,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+        )
+    return _http_client
+
+
+async def close_http_client() -> None:
+    """Close the shared httpx client on app shutdown."""
+    global _http_client
+    if _http_client is not None and not _http_client.is_closed:
+        await _http_client.aclose()
+    _http_client = None
+
 # Only effect/appearance fields — never start/stop/len/sel/mainseg so other
 # segments and segment bounds are never touched.
 SAFE_SEGMENT_KEYS = (
@@ -295,24 +316,23 @@ async def _fetch_palx(client: httpx.AsyncClient, base: str) -> dict[str, Any]:
 async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]:
     """Fetch info, live state, effects, palettes, palx colors, and presets from WLED."""
     base = _base_url(ip)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        info_r = await client.get(f"{base}/json/info")
-        info_r.raise_for_status()
-        state_r = await client.get(f"{base}/json/state")
+    client = _get_client(timeout)
+    info_r, state_r, eff_r, pal_r, presets_r, palx = await asyncio.gather(
+        client.get(f"{base}/json/info", timeout=timeout),
+        client.get(f"{base}/json/state", timeout=timeout),
+        client.get(f"{base}/json/eff", timeout=timeout),
+        client.get(f"{base}/json/pal", timeout=timeout),
+        client.get(f"{base}/presets.json", timeout=max(timeout, 10.0)),
+        _fetch_palx(client, base),
+    )
+    for r in (info_r, state_r, eff_r, pal_r, presets_r):
+        r.raise_for_status()
+    state = state_r.json()
+    if not state.get("seg"):
+        await asyncio.sleep(0.35)
+        state_r = await client.get(f"{base}/json/state", timeout=timeout)
         state_r.raise_for_status()
         state = state_r.json()
-        if not state.get("seg"):
-            await asyncio.sleep(0.35)
-            state_r = await client.get(f"{base}/json/state")
-            state_r.raise_for_status()
-            state = state_r.json()
-        eff_r = await client.get(f"{base}/json/eff")
-        eff_r.raise_for_status()
-        pal_r = await client.get(f"{base}/json/pal")
-        pal_r.raise_for_status()
-        presets_r = await client.get(f"{base}/presets.json")
-        presets_r.raise_for_status()
-        palx = await _fetch_palx(client, base)
 
     info = info_r.json()
     effects: list[str] = eff_r.json()
@@ -402,6 +422,20 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
     if not live_segments and led_count > 0:
         raise ValueError(f"WLED {ip} /json/state returned 0 segments")
 
+    palettes_out: list[dict[str, Any]] = []
+    for pal_id, pal_name in enumerate(palettes):
+        sw = resolve_swatch_colors(pal_id, "", [], palx) if pal_id >= 6 or pal_id == 1 else []
+        fam = classify_color_family(pal_id, pal_name, sw)
+        palettes_out.append(
+            {
+                "id": pal_id,
+                "name": pal_name,
+                "swatches": sw,
+                "family": fam["family"],
+                "is_solid": fam["is_solid"],
+            }
+        )
+
     return {
         "name": str(info.get("name") or ip),
         "version": str(info.get("ver") or "unknown"),
@@ -414,6 +448,7 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
         "presets": parsed_presets,
         "effects": effects,
         "palettes": palettes,
+        "palettes_out": palettes_out,
         "palx": palx,
     }
 
@@ -455,10 +490,10 @@ async def post_segment_patch(
     }
     if ensure_power_on:
         payload["on"] = True
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.post(f"{base}/json/state", json=payload)
-        r.raise_for_status()
-        return r.json()
+    client = _get_client(timeout)
+    r = await client.post(f"{base}/json/state", json=payload, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
 
 
 async def post_segment_reverse(
@@ -470,17 +505,17 @@ async def post_segment_reverse(
     """Toggle reverse direction on a single segment without affecting others."""
     base = _base_url(ip)
     payload = {"seg": [{"id": int(seg_id), "rev": bool(rev)}]}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.post(f"{base}/json/state", json=payload)
-        r.raise_for_status()
-        return r.json()
+    client = _get_client(timeout)
+    r = await client.post(f"{base}/json/state", json=payload, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
 
 
 async def post_power(ip: str, on: bool, off_preset_id: int | None = None, timeout: float = 6.0) -> dict[str, Any]:
     """Turn a WLED controller on or off cleanly."""
     base = _base_url(ip)
     payload: dict[str, Any] = {"ps": int(off_preset_id)} if (not on and off_preset_id) else {"on": bool(on)}
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.post(f"{base}/json/state", json=payload)
-        r.raise_for_status()
-        return r.json()
+    client = _get_client(timeout)
+    r = await client.post(f"{base}/json/state", json=payload, timeout=timeout)
+    r.raise_for_status()
+    return r.json()

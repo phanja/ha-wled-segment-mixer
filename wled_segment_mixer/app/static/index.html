@@ -664,7 +664,13 @@
       return `<div class="pcard-pool-preview">${labels}</div>`;
     }
 
-    async function loadStatus() {
+    async function loadStatus(isPoll = false) {
+      if (isPoll && document.visibilityState !== "visible") return;
+      if (isPoll && (editingLook || editingCp)) return;
+      const active = document.activeElement;
+      if (isPoll && active && active.closest("#devices") && (active.tagName === "INPUT" || active.tagName === "SELECT")) {
+        return;
+      }
       try {
         state = await api("api/status");
         render();
@@ -1373,8 +1379,11 @@
       }
     });
 
-    loadStatus();
-    setInterval(loadStatus, 5000);
+    loadStatus(false);
+    setInterval(() => loadStatus(true), 5000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") loadStatus(true);
+    });
   </script>
 </body>
 </html>
