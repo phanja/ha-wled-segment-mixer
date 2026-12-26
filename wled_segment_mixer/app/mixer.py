@@ -117,6 +117,7 @@ class MixerEngine:
         self._loop_task: asyncio.Task[None] | None = None
         self._wake_event = asyncio.Event()
         self._needs_resync: set[str] = set()
+        self._resync_attempted_at: dict[str, float] = {}
         self.activity_log: list[dict[str, Any]] = []
 
     def _load_config(self) -> dict[str, Any]:
@@ -1269,8 +1270,14 @@ class MixerEngine:
         self.config["running"] = True
         self.save_config()
         self._log(f"Mixer started (season: {self.config['active_season']})")
-        if not self.snapshots:
-            await self.sync_all()
+        missing = [
+            d["id"]
+            for d in self.config["devices"]
+            if d.get("enabled", True)
+            and (not self.snapshots.get(d["id"]) or not self.snapshots[d["id"]].get("live_segments"))
+        ]
+        if missing:
+            await asyncio.gather(*[self.sync_device(did) for did in missing], return_exceptions=True)
         now = time.time()
         for dev in self.config["devices"]:
             if not dev.get("enabled", True):
@@ -1336,13 +1343,17 @@ class MixerEngine:
             for dev in list(self.config["devices"]):
                 if not dev.get("enabled", True):
                     continue
-                if dev["id"] in self._needs_resync:
-                    try:
-                        await self.sync_device(dev["id"])
-                        self._needs_resync.discard(dev["id"])
-                        self._log(f"Re-synced {dev['name']} after connection error")
-                    except Exception:
-                        continue
+                if dev["id"] in self._needs_resync or not self.snapshots.get(dev["id"]) or not self.snapshots[dev["id"]].get("live_segments"):
+                    last_try = self._resync_attempted_at.get(dev["id"], 0.0)
+                    if dev["id"] in self._needs_resync or (now - last_try >= 15.0):
+                        self._resync_attempted_at[dev["id"]] = now
+                        try:
+                            await self.sync_device(dev["id"])
+                            self._needs_resync.discard(dev["id"])
+                            self._log(f"Re-synced {dev['name']} cleanly")
+                        except Exception:
+                            if not self.snapshots.get(dev["id"]):
+                                continue
                 snap = self.snapshots.get(dev["id"])
                 if not snap:
                     continue

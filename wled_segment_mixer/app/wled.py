@@ -300,6 +300,12 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
         info_r.raise_for_status()
         state_r = await client.get(f"{base}/json/state")
         state_r.raise_for_status()
+        state = state_r.json()
+        if not state.get("seg"):
+            await asyncio.sleep(0.35)
+            state_r = await client.get(f"{base}/json/state")
+            state_r.raise_for_status()
+            state = state_r.json()
         eff_r = await client.get(f"{base}/json/eff")
         eff_r.raise_for_status()
         pal_r = await client.get(f"{base}/json/pal")
@@ -309,7 +315,6 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
         palx = await _fetch_palx(client, base)
 
     info = info_r.json()
-    state = state_r.json()
     effects: list[str] = eff_r.json()
     palettes: list[str] = pal_r.json()
     raw_presets: dict[str, Any] = presets_r.json()
@@ -393,10 +398,14 @@ async def fetch_device_snapshot(ip: str, timeout: float = 6.0) -> dict[str, Any]
             }
         )
 
+    led_count = int(info.get("leds", {}).get("count", 0))
+    if not live_segments and led_count > 0:
+        raise ValueError(f"WLED {ip} /json/state returned 0 segments")
+
     return {
         "name": str(info.get("name") or ip),
         "version": str(info.get("ver") or "unknown"),
-        "led_count": int(info.get("leds", {}).get("count", 0)),
+        "led_count": led_count,
         "on": bool(state.get("on", False)),
         "bri": int(state.get("bri", 255)),
         "ps": int(state.get("ps", -1)),
